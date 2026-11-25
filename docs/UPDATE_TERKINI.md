@@ -130,3 +130,5 @@ Tabel `templates` sudah ada di skema.
 **Belum diverifikasi di HP**: tampilan nyata FAB dan filter (jarak, animasi susut), gestur drag urutan kategori dan swipe,
 tampilan sheet hapus/arsip di layar kecil, snackbar Urungkan di atas FAB, perilaku FAB dengan keyboard sungguhan dan
 navigasi gestur vs 3 tombol. Tes widget memakai tata letak simulasi, bukan perangkat.
+
+<!-- Uji akses edit: baris ini boleh dihapus. -->
