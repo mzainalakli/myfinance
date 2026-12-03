@@ -20,7 +20,8 @@ val hasReleaseKey = keyProps.getProperty("storeFile") != null
 android {
     // namespace = paket kode (Kotlin/R).
     namespace = "app.myfinance"
-    compileSdk = flutter.compileSdkVersion
+    // 37: dipersyaratkan flutter_local_notifications dan androidx.core terbaru (checkReleaseAarMetadata).
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
