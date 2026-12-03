@@ -120,7 +120,7 @@ class _DebtFormState extends ConsumerState<_DebtForm> {
       await ref.read(reminderSchedulerProvider).requestPermission();
     }
     if (!mounted) return;
-    await syncDebtReminders(repo, ref.read(reminderSchedulerProvider));
+    await refreshAfterDebtChange(ref);
     if (mounted) Navigator.of(context).pop();
   }
 
@@ -292,7 +292,7 @@ class _PaymentFormState extends ConsumerState<_PaymentForm> {
       return;
     }
     if (!mounted) return;
-    await syncDebtReminders(repo, ref.read(reminderSchedulerProvider));
+    await refreshAfterDebtChange(ref);
     if (mounted) Navigator.of(context).pop();
   }
 
@@ -418,7 +418,7 @@ class _DebtDetail extends ConsumerWidget {
     final total = r.money.minor;
     final progress = total == 0 ? 0.0 : (total - r.outstandingMinor) / total;
 
-    Future<void> afterChange() => syncDebtReminders(ref.read(debtRepoProvider), ref.read(reminderSchedulerProvider));
+    Future<void> afterChange() => refreshAfterDebtChange(ref);
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(Tk.s16, 0, Tk.s16, Tk.s16),

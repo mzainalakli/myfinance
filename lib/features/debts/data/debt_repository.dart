@@ -95,12 +95,51 @@ class DebtRepository {
           .watch()
           .map((l) => l.map(DebtPaymentRow.new).toList());
 
+  /// Kategori otomatis untuk transaksi piutang/hutang. Dibuat bila belum ada; yang terarsip diaktifkan lagi.
+  Future<int> _debtCategoryId(String name, TxType type) async {
+    final existing = await (db.select(
+      db.categories,
+    )..where((c) => c.name.equals(name) & c.type.equalsValue(type))).getSingleOrNull();
+    if (existing != null) {
+      if (existing.isArchived) {
+        await (db.update(
+          db.categories,
+        )..where((c) => c.id.equals(existing.id))).write(const CategoriesCompanion(isArchived: Value(false)));
+      }
+      return existing.id;
+    }
+    final maxOrder =
+        await (db.selectOnly(db.categories)
+              ..addColumns([db.categories.sortOrder.max()])
+              ..where(db.categories.type.equalsValue(type)))
+            .map((r) => r.read(db.categories.sortOrder.max()))
+            .getSingle();
+    final income = type == TxType.income;
+    return db
+        .into(db.categories)
+        .insert(
+          CategoriesCompanion.insert(
+            name: name,
+            icon: income ? 'salary' : 'bill',
+            color: income ? 0xFF43A047 : 0xFF546E7A,
+            type: type,
+            sortOrder: Value((maxOrder ?? -1) + 1),
+          ),
+        );
+  }
+
+  Future<String> _personName(int personId) async =>
+      (await (db.select(db.persons)..where((p) => p.id.equals(personId))).getSingle()).name;
+
+  /// Catat piutang/hutang baru. Kas ikut berubah: hutang menambah pemasukan, piutang menambah pengeluaran.
+  /// Transaksi yang tercipta terhubung ke catatan ini dan dihapus bersamanya.
   Future<int> addDebt({
     required int personId,
     required DebtDirection direction,
     required Money money,
     String note = '',
     DateTime? remindAt,
+    DateTime? occurredAt,
     DateTime? now,
   }) => db.transaction(() async {
     if (money.minor <= 0 || money.minor > Money.maxMinor) {
@@ -108,7 +147,9 @@ class DebtRepository {
     }
     final person = await (db.select(db.persons)..where((p) => p.id.equals(personId))).getSingleOrNull();
     if (person == null) throw const DebtException(DebtError.notFound);
-    return db
+    final at = toEpochMs(occurredAt ?? now ?? DateTime.now());
+    final borrowed = direction == DebtDirection.borrowed;
+    final id = await db
         .into(db.debts)
         .insert(
           DebtsCompanion.insert(
@@ -117,10 +158,32 @@ class DebtRepository {
             amountMinor: money.minor,
             currencyCode: money.currency.code,
             note: Value(note.trim()),
-            createdAt: toEpochMs(now ?? DateTime.now()),
+            createdAt: at,
             remindAt: Value(remindAt == null ? null : toEpochMs(remindAt)),
           ),
         );
+    final label = note.trim().isNotEmpty
+        ? note.trim()
+        : (borrowed ? 'Utang dari ${person.name}' : 'Piutang ke ${person.name}');
+    await db
+        .into(db.transactions)
+        .insert(
+          TransactionsCompanion.insert(
+            type: borrowed ? TxType.income : TxType.expense,
+            amountMinor: money.minor,
+            currencyCode: money.currency.code,
+            categoryId: await _debtCategoryId(
+              borrowed ? 'Utang' : 'Piutang',
+              borrowed ? TxType.income : TxType.expense,
+            ),
+            note: Value(label),
+            occurredAt: at,
+            createdAt: at,
+            updatedAt: at,
+            debtId: Value(id),
+          ),
+        );
+    return id;
   });
 
   /// Ubah catatan dan pengingat. [remindAt] null menghapus pengingat. Nominal, arah, dan orang tidak diubah.
@@ -132,7 +195,8 @@ class DebtRepository {
 
   Future<void> deleteDebt(int id) => (db.delete(db.debts)..where((d) => d.id.equals(id))).go();
 
-  /// Catat pengembalian. Tidak boleh melebihi sisa, dan mata uangnya harus sama dengan catatan.
+  /// Catat pengembalian (sebagian atau penuh). Kas ikut berubah: membayar utang = pengeluaran,
+  /// menerima pengembalian piutang = pemasukan. Tidak boleh melebihi sisa; mata uang harus sama.
   Future<int> addPayment({
     required int debtId,
     required Money money,
@@ -153,19 +217,38 @@ class DebtRepository {
               ..where(db.debtPayments.debtId.equals(debtId)))
             .getSingle();
     final paid = sumRow.read(paidExpr) ?? 0;
-    if (money.minor > debt.amountMinor - paid) {
-      throw const DebtException(DebtError.overpay);
-    }
-    return db
+    if (money.minor > debt.amountMinor - paid) throw const DebtException(DebtError.overpay);
+    final at = toEpochMs(paidAt ?? now ?? DateTime.now());
+    final pid = await db
         .into(db.debtPayments)
         .insert(
-          DebtPaymentsCompanion.insert(
-            debtId: debtId,
+          DebtPaymentsCompanion.insert(debtId: debtId, amountMinor: money.minor, paidAt: at, note: Value(note.trim())),
+        );
+    final borrowed = debt.direction == DebtDirection.borrowed;
+    final name = await _personName(debt.personId);
+    final label = note.trim().isNotEmpty
+        ? note.trim()
+        : (borrowed ? 'Bayar utang ke $name' : 'Terima piutang dari $name');
+    await db
+        .into(db.transactions)
+        .insert(
+          TransactionsCompanion.insert(
+            type: borrowed ? TxType.expense : TxType.income,
             amountMinor: money.minor,
-            paidAt: toEpochMs(paidAt ?? now ?? DateTime.now()),
-            note: Value(note.trim()),
+            currencyCode: money.currency.code,
+            categoryId: await _debtCategoryId(
+              borrowed ? 'Bayar utang' : 'Terima piutang',
+              borrowed ? TxType.expense : TxType.income,
+            ),
+            note: Value(label),
+            occurredAt: at,
+            createdAt: at,
+            updatedAt: at,
+            debtId: Value(debtId),
+            debtPaymentId: Value(pid),
           ),
         );
+    return pid;
   });
 
   Future<void> deletePayment(int id) => (db.delete(db.debtPayments)..where((p) => p.id.equals(id))).go();

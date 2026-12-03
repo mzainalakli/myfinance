@@ -13,11 +13,18 @@ import '../../../core/strings.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../core/util/category_style.dart';
 import '../../../core/util/dates.dart';
+import '../../debts/data/debt_models.dart';
+import '../../debts/data/debt_repository.dart';
+import '../../debts/sync.dart';
+
+import '../../debts/ui/debt_sheets.dart';
+import '../../debts/ui/debts_page.dart';
 import '../../scan_faktur/faktur_parser.dart';
 import '../../scan_faktur/scan_page.dart';
 import '../../widget/widget_service.dart';
 import '../data/repository.dart';
 import '../data/summary.dart';
+import 'common.dart';
 import 'numpad.dart';
 import 'pickers.dart';
 
@@ -37,6 +44,11 @@ Future<void> showQuickAddSheet(BuildContext context, {TxType? type, TxRow? editi
     ),
   );
 }
+
+/// Operasi utang/piutang yang bisa dicatat dari sheet ini. Kasnya ikut tercatat otomatis lewat [DebtRepository].
+enum _DebtOp { lend, borrow, repayBorrowed, repayLent }
+
+const _linkedMessage = 'Catatan ini dikelola dari Piutang & hutang.';
 
 /// Sheet pencatatan: Keluar/Masuk, kategori, catatan, nominal + mata uang, numpad, Simpan.
 /// Dipakai bersama oleh aplikasi utama dan popup widget.
@@ -79,6 +91,32 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
   /// Penjual belum dikenal: kategori sengaja kosong dan disorot sampai pengguna memilih.
   bool awaitingCategory = false;
 
+  /// Operasi utang/piutang yang dipilih (null = transaksi biasa).
+  _DebtOp? debtOp;
+  int? personId;
+
+  /// Pinjaman yang dibayar (untuk Bayar utang / Terima pengembalian).
+  int? debtId;
+
+  /// Pengingat untuk pinjaman baru (opsional).
+  DateTime? remindAt;
+
+  bool get _isLoan => debtOp == _DebtOp.lend || debtOp == _DebtOp.borrow;
+  bool get _isRepay => debtOp == _DebtOp.repayBorrowed || debtOp == _DebtOp.repayLent;
+
+  static TxType _typeOf(_DebtOp op) =>
+      op == _DebtOp.lend || op == _DebtOp.repayBorrowed ? TxType.expense : TxType.income;
+
+  static String _debtOpLabel(_DebtOp op) => switch (op) {
+    _DebtOp.lend => 'Beri pinjaman',
+    _DebtOp.borrow => 'Pinjam (utang)',
+    _DebtOp.repayBorrowed => 'Bayar utang',
+    _DebtOp.repayLent => 'Terima pengembalian',
+  };
+
+  static String _fmtDt(DateTime d) =>
+      '${d.day}/${d.month}/${d.year} ${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+
   @override
   void initState() {
     super.initState();
@@ -108,7 +146,9 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
   }
 
   Future<void> _save(int? effectiveCategory) async {
-    if (saving || input.isZero || effectiveCategory == null) return;
+    if (saving || input.isZero) return;
+    if (debtOp != null) return _saveDebt();
+    if (effectiveCategory == null) return;
     setState(() => saving = true);
     final repo = ref.read(repoProvider);
     final money = input.toMoney(currencyByCode(currencyCode));
@@ -137,18 +177,205 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
     } else {
       final old = fromEpochMs(e.tx.occurredAt);
       final keepTime = startOfDay(old) == startOfDay(date);
-      await repo.updateTransaction(
-        e.tx.id,
-        type: type,
-        money: money,
-        categoryId: effectiveCategory,
-        note: note.text,
-        occurredAt: keepTime ? old : DateTime(date.year, date.month, date.day, 12),
-      );
+      try {
+        await repo.updateTransaction(
+          e.tx.id,
+          type: type,
+          money: money,
+          categoryId: effectiveCategory,
+          note: note.text,
+          occurredAt: keepTime ? old : DateTime(date.year, date.month, date.day, 12),
+        );
+      } on LinkedTransactionException {
+        if (mounted) {
+          setState(() => saving = false);
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text(_linkedMessage)));
+        }
+        return;
+      }
     }
     await WidgetService.refresh(repo, ref.read(settingsProvider));
     HapticFeedback.lightImpact();
     widget.onDone();
+  }
+
+  /// Simpan operasi utang/piutang. Kas ikut tercatat oleh [DebtRepository] (pinjam = kas masuk, beri pinjaman = kas keluar).
+  Future<void> _saveDebt() async {
+    final op = debtOp!;
+    setState(() => saving = true);
+    final debts = ref.read(debtRepoProvider);
+    final money = input.toMoney(currencyByCode(currencyCode));
+    final now = DateTime.now();
+    final at = startOfDay(date) == startOfDay(now) ? now : DateTime(date.year, date.month, date.day, 12);
+    try {
+      switch (op) {
+        case _DebtOp.lend:
+          await debts.addDebt(
+            personId: personId!,
+            direction: DebtDirection.lent,
+            money: money,
+            note: note.text,
+            remindAt: remindAt,
+            occurredAt: at,
+            now: now,
+          );
+        case _DebtOp.borrow:
+          await debts.addDebt(
+            personId: personId!,
+            direction: DebtDirection.borrowed,
+            money: money,
+            note: note.text,
+            remindAt: remindAt,
+            occurredAt: at,
+            now: now,
+          );
+        case _DebtOp.repayBorrowed:
+        case _DebtOp.repayLent:
+          await debts.addPayment(debtId: debtId!, money: money, note: note.text, paidAt: at, now: now);
+      }
+    } on DebtException catch (e) {
+      if (mounted) {
+        setState(() => saving = false);
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(debtErrorMessage(e.error))));
+      }
+      return;
+    }
+    if (remindAt != null) await ref.read(reminderSchedulerProvider).requestPermission();
+    await refreshAfterDebtChange(ref);
+    HapticFeedback.lightImpact();
+    widget.onDone();
+  }
+
+  Future<void> _addPerson() async {
+    final id = await showAddPersonDialog(context, ref);
+    if (id != null && mounted) {
+      setState(() {
+        personId = id;
+        debtId = null;
+      });
+    }
+  }
+
+  Future<void> _pickRemind() async {
+    final t = await pickReminderTime(context, initial: remindAt);
+    if (t != null && mounted) setState(() => remindAt = t);
+  }
+
+  /// Chip operasi utang sesuai jenis (Keluar/Masuk), ditaruh di ujung daftar kategori. Hanya untuk pencatatan baru.
+  List<Widget> _debtChipList() {
+    final cs = Theme.of(context).colorScheme;
+    final ops = type == TxType.expense
+        ? const [_DebtOp.lend, _DebtOp.repayBorrowed]
+        : const [_DebtOp.borrow, _DebtOp.repayLent];
+    return [
+      for (final op in ops)
+        FilterChip(
+          avatar: Icon(Icons.handshake_outlined, size: 18, color: cs.primary),
+          label: Text(_debtOpLabel(op)),
+          selected: debtOp == op,
+          showCheckmark: false,
+          visualDensity: VisualDensity.standard,
+          onSelected: (sel) => setState(() {
+            debtOp = sel ? op : null;
+            debtId = null;
+            categoryId = null;
+            awaitingCategory = false;
+            invoice = null;
+          }),
+        ),
+    ];
+  }
+
+  /// Panel pilihan orang, pinjaman yang dibayar, dan pengingat; menggantikan daftar kategori saat operasi utang dipilih.
+  Widget _debtPanel() {
+    final tt = Theme.of(context).textTheme;
+    final cs = Theme.of(context).colorScheme;
+    final style = ref.watch(numberStyleProvider);
+    final hidden = ref.watch(hiddenProvider);
+    final persons = ref.watch(personsProvider).value ?? const <Person>[];
+    final rows = ref.watch(debtRowsProvider).value ?? const <DebtRow>[];
+    final wantLent = debtOp == _DebtOp.repayLent;
+    final open = [
+      for (final r in rows)
+        if (r.person.id == personId && r.isLent == wantLent && !r.settled) r,
+    ];
+
+    Widget label(String t) => Padding(
+      padding: const EdgeInsets.only(top: Tk.s8, bottom: Tk.s4),
+      child: Text(t, style: tt.labelMedium?.copyWith(color: cs.onSurfaceVariant)),
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        label('Dengan siapa?'),
+        Wrap(
+          spacing: Tk.s8,
+          runSpacing: Tk.s8,
+          children: [
+            for (final p in persons)
+              ChoiceChip(
+                label: Text(p.name),
+                selected: p.id == personId,
+                showCheckmark: false,
+                onSelected: (_) => setState(() {
+                  personId = p.id;
+                  debtId = null;
+                }),
+              ),
+            ActionChip(
+              avatar: const Icon(Icons.person_add_alt_1, size: 18),
+              label: const Text('Orang baru'),
+              onPressed: _addPerson,
+            ),
+          ],
+        ),
+        if (_isRepay && personId != null) ...[
+          label('Pinjaman yang dibayar'),
+          if (open.isEmpty)
+            Text(
+              'Belum ada catatan yang belum lunas untuk orang ini.',
+              style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+            )
+          else
+            Wrap(
+              spacing: Tk.s8,
+              runSpacing: Tk.s8,
+              children: [
+                for (final r in open)
+                  ChoiceChip(
+                    label: MoneyText(r.outstanding, style: style, hidden: hidden, textStyle: tt.labelLarge),
+                    selected: r.debt.id == debtId,
+                    showCheckmark: false,
+                    onSelected: (_) => setState(() {
+                      debtId = r.debt.id;
+                      currencyCode = r.debt.currencyCode;
+                      input = input.withDecimals(currencyByCode(r.debt.currencyCode).decimals);
+                    }),
+                  ),
+              ],
+            ),
+        ],
+        if (_isLoan) ...[
+          label('Ingatkan bayar (opsional)'),
+          Row(
+            children: [
+              TextButton.icon(
+                icon: const Icon(Icons.alarm),
+                label: Text(remindAt == null ? 'Tambah pengingat' : _fmtDt(remindAt!)),
+                onPressed: _pickRemind,
+              ),
+              if (remindAt != null)
+                IconButton(
+                  tooltip: 'Hapus pengingat',
+                  onPressed: () => setState(() => remindAt = null),
+                  icon: const Icon(Icons.close),
+                ),
+            ],
+          ),
+        ],
+      ],
+    );
   }
 
   Future<void> _scan() async {
@@ -227,7 +454,8 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
     final effective = awaitingCategory
         ? null
         : (cats.any((c) => c.id == categoryId) ? categoryId : (cats.isEmpty ? null : cats.first.id));
-    final canSave = !input.isZero && effective != null && !saving;
+    final debtReady = personId != null && (!_isRepay || debtId != null);
+    final canSave = !input.isZero && !saving && (debtOp != null ? debtReady : effective != null);
 
     final avail = mq.size.height - mq.padding.top - kb - 8;
     final height = math.min(avail, 720.0);
@@ -246,6 +474,10 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
         onSelectionChanged: (s) => setState(() {
           type = s.first;
           categoryId = null;
+          if (debtOp != null && _typeOf(debtOp!) != type) {
+            debtOp = null; // operasi utang mengikuti jenis Keluar/Masuk
+            debtId = null;
+          }
           if (type == TxType.income) {
             invoice = null; // faktur hanya untuk pengeluaran
             awaitingCategory = false;
@@ -266,26 +498,34 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
             : null,
         child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(horizontal: Tk.s16),
-          child: Align(
-            alignment: Alignment.topLeft,
-            child: Wrap(
-              spacing: Tk.s8,
-              runSpacing: Tk.s8,
-              children: [
-                for (final c in cats)
-                  ChoiceChip(
-                    avatar: Icon(iconFor(c.icon), size: 18, color: Color(c.color)),
-                    label: Text(c.name),
-                    selected: c.id == effective,
-                    showCheckmark: false,
-                    visualDensity: VisualDensity.standard,
-                    onSelected: (_) => setState(() {
-                      categoryId = c.id;
-                      awaitingCategory = false;
-                    }),
-                  ),
-              ],
-            ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Align(
+                alignment: Alignment.topLeft,
+                child: Wrap(
+                  spacing: Tk.s8,
+                  runSpacing: Tk.s8,
+                  children: [
+                    if (debtOp == null)
+                      for (final c in cats)
+                        ChoiceChip(
+                          avatar: Icon(iconFor(c.icon), size: 18, color: Color(c.color)),
+                          label: Text(c.name),
+                          selected: c.id == effective,
+                          showCheckmark: false,
+                          visualDensity: VisualDensity.standard,
+                          onSelected: (_) => setState(() {
+                            categoryId = c.id;
+                            awaitingCategory = false;
+                          }),
+                        ),
+                    if (widget.editing == null) ..._debtChipList(),
+                  ],
+                ),
+              ),
+              if (debtOp != null) _debtPanel(),
+            ],
           ),
         ),
       ),

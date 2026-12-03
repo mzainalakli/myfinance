@@ -240,7 +240,7 @@ class PersonPage extends ConsumerWidget {
                 );
                 if (ok != true) return;
                 await ref.read(debtRepoProvider).deletePerson(p.id);
-                await syncDebtReminders(ref.read(debtRepoProvider), ref.read(reminderSchedulerProvider));
+                await refreshAfterDebtChange(ref);
                 if (context.mounted) context.pop();
               }
             },
@@ -355,10 +355,11 @@ class _DebtTile extends StatelessWidget {
   }
 }
 
-/// Tambah atau ubah nama orang.
-Future<void> showAddPersonDialog(BuildContext context, WidgetRef ref, {Person? person}) async {
+/// Tambah atau ubah nama orang. Mengembalikan id orang yang disimpan, atau null bila dibatalkan.
+Future<int?> showAddPersonDialog(BuildContext context, WidgetRef ref, {Person? person}) async {
   final controller = TextEditingController(text: person?.name ?? '');
   String? error;
+  int? saved;
   await showDialog<void>(
     context: context,
     builder: (ctx) => StatefulBuilder(
@@ -378,9 +379,10 @@ Future<void> showAddPersonDialog(BuildContext context, WidgetRef ref, {Person? p
               final repo = ref.read(debtRepoProvider);
               try {
                 if (person == null) {
-                  await repo.addPerson(controller.text);
+                  saved = await repo.addPerson(controller.text);
                 } else {
                   await repo.renamePerson(person.id, controller.text);
+                  saved = person.id;
                 }
               } on DebtException catch (e) {
                 setState(() => error = debtErrorMessage(e.error));
@@ -395,4 +397,5 @@ Future<void> showAddPersonDialog(BuildContext context, WidgetRef ref, {Person? p
     ),
   );
   controller.dispose();
+  return saved;
 }

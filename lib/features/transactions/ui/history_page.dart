@@ -9,6 +9,7 @@ import '../../../core/util/dates.dart';
 import '../../../core/util/format.dart';
 import '../../widget/widget_service.dart';
 import '../data/csv_export.dart';
+import '../data/repository.dart';
 import '../data/summary.dart';
 import '../data/tx_filter.dart';
 import 'common.dart';
@@ -45,20 +46,30 @@ List<_Item> _group(List<TxRow> rows) {
 Future<void> deleteWithUndo(BuildContext context, WidgetRef ref, TxRow row) async {
   final repo = ref.read(repoProvider);
   final messenger = ScaffoldMessenger.of(context);
-  await repo.deleteTransaction(row.tx.id);
+  try {
+    await repo.deleteTransaction(row.tx.id);
+  } on LinkedTransactionException {
+    // transaksi dari utang/piutang: hapus lewat halaman Piutang & hutang agar sisa dan kasnya tetap konsisten
+    messenger
+      ..clearSnackBars()
+      ..showSnackBar(const SnackBar(content: Text('Dikelola dari Piutang & hutang. Hapus lewat catatan utang.')));
+    return;
+  }
   await WidgetService.refresh(repo, ref.read(settingsProvider));
   messenger
     ..clearSnackBars()
-    ..showSnackBar(SnackBar(
-      content: const Text(S.deleted),
-      action: SnackBarAction(
-        label: S.undo,
-        onPressed: () async {
-          await repo.restoreTransaction(row.tx);
-          await WidgetService.refresh(repo, ref.read(settingsProvider));
-        },
+    ..showSnackBar(
+      SnackBar(
+        content: const Text(S.deleted),
+        action: SnackBarAction(
+          label: S.undo,
+          onPressed: () async {
+            await repo.restoreTransaction(row.tx);
+            await WidgetService.refresh(repo, ref.read(settingsProvider));
+          },
+        ),
       ),
-    ));
+    );
 }
 
 class HistoryPage extends ConsumerWidget {
@@ -81,29 +92,35 @@ class HistoryPage extends ConsumerWidget {
 
     return SafeArea(
       bottom: false,
-      child: Column(children: [
-        ContentWidth(
-          child: PageTitle(S.history, actions: [
-            const HideToggleButton(),
-            IconButton(tooltip: S.exportCsv, onPressed: export, icon: const Icon(Icons.ios_share)),
-          ]),
-        ),
-        const FilterBar(),
-        Expanded(
-          child: ContentWidth(
-            child: rows == null
-                ? const SkeletonList()
-                : rows.isEmpty
-                    ? EmptyState(
-                        icon: Icons.receipt_long_outlined,
-                        title: S.noRecordsTitle,
-                        message: filter.advancedCount == 0 && filter.period == QuickPeriod.all
-                            ? S.noRecordsHome
-                            : S.noRecordsFilter)
-                    : _List(rows: rows),
+      child: Column(
+        children: [
+          ContentWidth(
+            child: PageTitle(
+              S.history,
+              actions: [
+                const HideToggleButton(),
+                IconButton(tooltip: S.exportCsv, onPressed: export, icon: const Icon(Icons.ios_share)),
+              ],
+            ),
           ),
-        ),
-      ]),
+          const FilterBar(),
+          Expanded(
+            child: ContentWidth(
+              child: rows == null
+                  ? const SkeletonList()
+                  : rows.isEmpty
+                  ? EmptyState(
+                      icon: Icons.receipt_long_outlined,
+                      title: S.noRecordsTitle,
+                      message: filter.advancedCount == 0 && filter.period == QuickPeriod.all
+                          ? S.noRecordsHome
+                          : S.noRecordsFilter,
+                    )
+                  : _List(rows: rows),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -132,31 +149,44 @@ class _List extends ConsumerWidget {
           case _Header h:
             return Padding(
               padding: const EdgeInsets.fromLTRB(Tk.s16, Tk.s16, Tk.s16, Tk.s4),
-              child: Text(dayLabel(h.day),
-                  style: Theme.of(context).textTheme.labelLarge?.copyWith(color: cs.onSurfaceVariant)),
+              child: Text(
+                dayLabel(h.day),
+                style: Theme.of(context).textTheme.labelLarge?.copyWith(color: cs.onSurfaceVariant),
+              ),
             );
           case _Entry e:
             return Slidable(
               key: ValueKey(e.row.tx.id),
-              startActionPane: ActionPane(motion: const DrawerMotion(), extentRatio: .25, children: [
-                SlidableAction(
-                  onPressed: (_) => showQuickAddSheet(context, editing: e.row),
-                  icon: Icons.edit,
-                  label: S.edit,
-                  backgroundColor: cs.primaryContainer,
-                  foregroundColor: cs.onPrimaryContainer,
-                ),
-              ]),
-              endActionPane: ActionPane(motion: const DrawerMotion(), extentRatio: .25, children: [
-                SlidableAction(
-                  onPressed: (_) => deleteWithUndo(context, ref, e.row),
-                  icon: Icons.delete_outline,
-                  label: S.delete,
-                  backgroundColor: cs.errorContainer,
-                  foregroundColor: cs.onErrorContainer,
-                ),
-              ]),
-              child: TxTile(row: e.row, onTap: () => showQuickAddSheet(context, editing: e.row)),
+              startActionPane: ActionPane(
+                motion: const DrawerMotion(),
+                extentRatio: .25,
+                children: [
+                  SlidableAction(
+                    onPressed: (_) => showQuickAddSheet(context, editing: e.row),
+                    icon: Icons.edit,
+                    label: S.edit,
+                    backgroundColor: cs.primaryContainer,
+                    foregroundColor: cs.onPrimaryContainer,
+                  ),
+                ],
+              ),
+              endActionPane: ActionPane(
+                motion: const DrawerMotion(),
+                extentRatio: .25,
+                children: [
+                  SlidableAction(
+                    onPressed: (_) => deleteWithUndo(context, ref, e.row),
+                    icon: Icons.delete_outline,
+                    label: S.delete,
+                    backgroundColor: cs.errorContainer,
+                    foregroundColor: cs.onErrorContainer,
+                  ),
+                ],
+              ),
+              child: TxTile(
+                row: e.row,
+                onTap: () => showQuickAddSheet(context, editing: e.row),
+              ),
             );
         }
       },

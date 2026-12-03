@@ -27,12 +27,18 @@ Catatan: bila sebelumnya memasang APK debug/uji, aplikasi itu harus di-uninstall
 - **Riwayat**: dikelompokkan per hari. Geser ke kanan untuk ubah, ke kiri untuk hapus (bisa diurungkan).
   Chip periode dan tombol filter menempel di bawah judul (di luar jalur tombol Catat). Ikon bagikan di atas mengekspor CSV sesuai filter.
 - **Statistik**: donat per kategori, batang per bulan, tren selisih. Mengikuti filter yang sama; per satu mata uang.
-- **Beranda**: tampil per bulan. Ganti bulan dengan panah di kartu saldo (ketuk nama bulan untuk kembali ke bulan ini).
-  Di bawahnya ada grafik **pemasukan vs pengeluaran** 6 bulan terakhir, dan ringkasan piutang/hutang.
-- **Piutang & hutang**: buka dari kartu *Piutang & hutang* di Beranda. Catat per orang: **piutang** (orang itu berutang
-  kepada kamu) atau **hutang** (kamu berutang). Catat pengembalian sebagian atau penuh; sisa dihitung otomatis.
+- **Beranda**: menampilkan keuangan **keseluruhan** (sepanjang waktu), bukan per bulan. Kartu *Keuangan saya* berisi
+  saldo kas, piutang, hutang, dan posisi bersih (saldo + piutang − hutang) per mata uang. Di bawahnya ada grafik
+  **pemasukan vs pengeluaran** 12 bulan terakhir yang punya data.
+- **Catat utang & piutang**: di tombol *Catat*, pilih **Beri pinjaman** / **Bayar utang** (Keluar) atau **Pinjam (utang)** /
+  **Terima pengembalian** (Masuk), lalu pilih orang (atau tambah orang baru). Kas ikut otomatis: pinjam menambah kas dan
+  membuat hutang; beri pinjaman mengurangi kas dan membuat piutang; pengembalian mengubah kas sesuai arahnya.
+- **Piutang & hutang**: buka dari kartu *Keuangan saya* di Beranda. Daftar per orang; catat pengembalian sebagian atau
+  penuh; sisa dihitung otomatis.
   Beri **waktu pengingat** agar notifikasi muncul pada saat itu (Android bisa menundanya beberapa menit untuk hemat baterai).
-  Notifikasi tidak menampilkan nominal. Piutang/hutang tidak dihitung dalam saldo dan tidak ikut ekspor CSV.
+  Pengingat **per orang**: satu notifikasi untuk tiap orang yang punya piutang atau hutang belum lunas, dengan waktu paling awal.
+  Notifikasi tidak menampilkan nominal. Transaksi kas dari utang/piutang dikelola dari menu ini (tidak bisa diubah atau
+  dihapus dari Riwayat).
 - **Pengaturan** (ikon di Beranda): mata uang/jenis default, tema, format angka, kelola kategori (ubah nama/ikon/warna, hapus, arsip + pulihkan, pindahkan transaksi, urut dengan drag), ekspor semua.
 - **Ekspor lalu impor CSV**: Riwayat (ikon bagikan, sesuai filter) atau Pengaturan → *Ekspor semua data* menghasilkan
   berkas CSV. Pengaturan → *Impor data (CSV)* membaca berkas itu kembali: pilih berkas → pratinjau (jumlah valid, duplikat,

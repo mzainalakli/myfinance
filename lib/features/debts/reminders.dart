@@ -4,7 +4,7 @@ import 'package:timezone/timezone.dart' as tz;
 
 import 'data/debt_models.dart';
 
-/// Satu notifikasi yang akan dijadwalkan.
+/// Satu notifikasi yang akan dijadwalkan. [id] = id orang (satu notifikasi per orang).
 class PlannedReminder {
   final int id;
   final DateTime at;
@@ -13,17 +13,32 @@ class PlannedReminder {
   const PlannedReminder(this.id, this.at, this.title, this.body);
 }
 
-/// Pengingat yang perlu dijadwalkan: catatan belum lunas, punya waktu pengingat, dan waktunya belum lewat.
-/// Fungsi murni agar bisa dites tanpa perangkat.
+/// Pengingat per orang: satu notifikasi untuk setiap orang yang punya catatan belum lunas dan pengingat yang
+/// waktunya belum lewat, baik piutang maupun hutang. Waktunya = pengingat paling awal dari catatan orang itu.
+/// Nominal sengaja tidak ditampilkan: notifikasi bisa terlihat di layar kunci. Fungsi murni agar bisa dites.
 List<PlannedReminder> planReminders(Iterable<DebtRow> rows, DateTime now) {
-  final out = <PlannedReminder>[];
+  final byPerson = <int, List<DebtRow>>{};
   for (final r in rows) {
     final at = r.remindAt;
     if (r.settled || at == null || !at.isAfter(now)) continue;
-    // Nominal sengaja tidak ditampilkan: notifikasi bisa terlihat di layar kunci.
-    final title = r.isLent ? 'Tagih piutang: ${r.person.name}' : 'Waktunya bayar hutang: ${r.person.name}';
-    const body = 'Buka MyFinance untuk melihat sisanya.';
-    out.add(PlannedReminder(r.debt.id, at, title, body));
+    byPerson.putIfAbsent(r.person.id, () => []).add(r);
+  }
+  final out = <PlannedReminder>[];
+  for (final e in byPerson.entries) {
+    final list = e.value;
+    final name = list.first.person.name;
+    final at = list.map((r) => r.remindAt!).reduce((a, b) => a.isBefore(b) ? a : b);
+    final lent = list.where((r) => r.isLent).length;
+    final borrowed = list.length - lent;
+    final parts = [if (lent > 0) '$lent piutang', if (borrowed > 0) '$borrowed hutang'];
+    out.add(
+      PlannedReminder(
+        e.key,
+        at,
+        'Pengingat: $name',
+        'Ada ${parts.join(' dan ')} yang belum lunas. Buka MyFinance untuk melihat sisanya.',
+      ),
+    );
   }
   return out;
 }

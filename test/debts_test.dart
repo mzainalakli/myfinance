@@ -12,6 +12,7 @@ import 'package:myfinance/features/debts/data/debt_repository.dart';
 import 'package:myfinance/features/debts/reminders.dart';
 import 'package:myfinance/features/stats/stats_calculator.dart';
 import 'package:myfinance/features/transactions/data/repository.dart';
+import 'package:myfinance/features/transactions/data/summary.dart';
 import 'package:myfinance/features/transactions/data/tx_filter.dart';
 
 void main() {
@@ -33,30 +34,25 @@ void main() {
 
   Future<DebtRow> rowOf(int debtId) async => (await debts.allDebtRows()).firstWhere((r) => r.debt.id == debtId);
 
-  test('migrasi v2 -> v3 menambah tabel piutang dan tidak menyentuh transaksi lama', () async {
+  test('buka ulang basis data berisi piutang dan transaksi tidak kehilangan data', () async {
+    // Catatan: uji upgrade dari v2/v3 tidak disimulasikan di sini, karena kolom FK pada transaksi
+    // tidak bisa di-DROP di SQLite. Uji ini memastikan basis data versi terkini bisa dibuka ulang.
     final dir = Directory.systemTemp.createTempSync('myfinance_debt_mig');
     addTearDown(() => dir.deleteSync(recursive: true));
     final file = File('${dir.path}/mig.db');
 
-    // Simulasikan basis data v2 (skema lengkap sebelum fitur piutang): hapus tabel baru, lalu turunkan user_version.
-    final old = AppDatabase(NativeDatabase(file));
-    final oldRepo = Repository(old);
-    final cats = await oldRepo.watchCategories(TxType.expense).first;
-    await oldRepo.addTransaction(type: TxType.expense, money: Money(4500, idr), categoryId: cats.first.id);
-    await old.customStatement('DROP TABLE debt_payments');
-    await old.customStatement('DROP TABLE debts');
-    await old.customStatement('DROP TABLE persons');
-    await old.customStatement('PRAGMA user_version = 2');
-    await old.close();
+    final first = AppDatabase(NativeDatabase(file));
+    final firstDebts = DebtRepository(first);
+    final pid = await firstDebts.addPerson('Migrasi');
+    await firstDebts.addDebt(personId: pid, direction: DebtDirection.lent, money: Money(4500, idr), now: now);
+    await first.close();
 
-    final upgraded = AppDatabase(NativeDatabase(file));
-    addTearDown(upgraded.close);
-    expect(await Repository(upgraded).countTransactions(), 1);
-    final v = await upgraded.customSelect('PRAGMA user_version').getSingle();
+    final reopened = AppDatabase(NativeDatabase(file));
+    addTearDown(reopened.close);
+    final v = await reopened.customSelect('PRAGMA user_version').getSingle();
     expect(v.read<int>('user_version'), AppDatabase.currentVersion);
-    // Tabel baru sudah ada dan bisa dipakai.
-    final id = await DebtRepository(upgraded).addPerson('Migrasi');
-    expect(id, isPositive);
+    expect(await Repository(reopened).countTransactions(), 1);
+    expect((await DebtRepository(reopened).allDebtRows()).single.person.name, 'Migrasi');
   });
 
   group('orang', () {
@@ -184,10 +180,18 @@ void main() {
   });
 
   group('pengingat', () {
-    DebtRow fake({required int id, required bool lent, required int amount, required int paid, DateTime? remind}) {
+    DebtRow fake({
+      required int id,
+      required bool lent,
+      required int amount,
+      required int paid,
+      DateTime? remind,
+      int personId = 1,
+      String name = 'Joko',
+    }) {
       final debt = Debt(
         id: id,
-        personId: 1,
+        personId: personId,
         direction: lent ? DebtDirection.lent : DebtDirection.borrowed,
         amountMinor: amount,
         currencyCode: 'IDR',
@@ -195,7 +199,7 @@ void main() {
         createdAt: 0,
         remindAt: remind == null ? null : toEpochMs(remind),
       );
-      return DebtRow(debt, Person(id: 1, name: 'Joko', createdAt: 0), paid);
+      return DebtRow(debt, Person(id: personId, name: name, createdAt: 0), paid);
     }
 
     test('hanya catatan belum lunas, punya pengingat, dan waktunya belum lewat yang dijadwalkan', () {
@@ -205,12 +209,27 @@ void main() {
         fake(id: 2, lent: true, amount: 100, paid: 100, remind: future), // lunas
         fake(id: 3, lent: false, amount: 100, paid: 0, remind: null), // tanpa pengingat
         fake(id: 4, lent: false, amount: 100, paid: 0, remind: now.subtract(const Duration(hours: 1))), // lewat
-        fake(id: 5, lent: false, amount: 100, paid: 10, remind: future), // hutang belum lunas
+        fake(id: 5, lent: false, amount: 100, paid: 10, remind: future, personId: 2, name: 'Ani'), // hutang belum lunas
       ];
       final plan = planReminders(rows, now);
-      expect([for (final p in plan) p.id], [1, 5]);
-      expect(plan.first.title, contains('Tagih piutang'));
-      expect(plan.last.title, contains('bayar hutang'));
+      // Satu pengingat per orang, bukan per catatan.
+      expect([for (final p in plan) p.id], [1, 2]);
+      expect(plan.first.title, 'Pengingat: Joko');
+      expect(plan.first.body, contains('piutang'));
+      expect(plan.last.title, 'Pengingat: Ani');
+      expect(plan.last.body, contains('hutang'));
+    });
+
+    test('beberapa catatan satu orang menghasilkan satu pengingat pada waktu paling awal', () {
+      final soon = now.add(const Duration(days: 1));
+      final later = now.add(const Duration(days: 5));
+      final plan = planReminders([
+        fake(id: 1, lent: true, amount: 100, paid: 0, remind: later),
+        fake(id: 2, lent: false, amount: 100, paid: 0, remind: soon),
+      ], now);
+      expect(plan.single.at, soon);
+      expect(plan.single.body, contains('1 piutang'));
+      expect(plan.single.body, contains('1 hutang'));
     });
 
     test('isi notifikasi tidak menampilkan nominal (aman di layar kunci)', () {
@@ -222,8 +241,83 @@ void main() {
     });
   });
 
-  group('beranda per bulan', () {
-test('rentang bulan inklusif dan tidak memasukkan bulan lain', () async {
+  group('sinkron kas', () {
+    test('pinjam menambah kas dan membuat hutang; beri pinjaman mengurangi kas dan membuat piutang', () async {
+      final pid = await debts.addPerson('Joni');
+      await debts.addDebt(
+        personId: pid,
+        direction: DebtDirection.borrowed,
+        money: Money(50000, idr),
+        occurredAt: now,
+        now: now,
+      );
+      await debts.addDebt(
+        personId: pid,
+        direction: DebtDirection.lent,
+        money: Money(20000, idr),
+        occurredAt: now,
+        now: now,
+      );
+      final kas = summarize((await repo.rows(TxFilter.all, now: now)).map((r) => r.tx));
+      expect(kas.single.net.minor, 30000);
+      final o = outstandingByDirection(await debts.allDebtRows());
+      expect(o.lent.single.minor, 20000);
+      expect(o.borrowed.single.minor, 50000);
+    });
+
+    test('pengembalian ikut mengubah kas: bayar utang mengurangi, terima piutang menambah', () async {
+      final pid = await debts.addPerson('Kiki');
+      final borrowed = await debts.addDebt(
+        personId: pid,
+        direction: DebtDirection.borrowed,
+        money: Money(50000, idr),
+        occurredAt: now,
+        now: now,
+      );
+      final lent = await debts.addDebt(
+        personId: pid,
+        direction: DebtDirection.lent,
+        money: Money(20000, idr),
+        occurredAt: now,
+        now: now,
+      );
+      await debts.addPayment(debtId: borrowed, money: Money(20000, idr), paidAt: now, now: now);
+      await debts.addPayment(debtId: lent, money: Money(5000, idr), paidAt: now, now: now);
+      // 50000 - 20000 - 20000 + 5000 = 15000
+      final kas = summarize((await repo.rows(TxFilter.all, now: now)).map((r) => r.tx));
+      expect(kas.single.net.minor, 15000);
+    });
+
+    test('hapus utang ikut menghapus transaksi kasnya', () async {
+      final pid = await debts.addPerson('Lina');
+      final did = await debts.addDebt(
+        personId: pid,
+        direction: DebtDirection.borrowed,
+        money: Money(9000, idr),
+        occurredAt: now,
+        now: now,
+      );
+      expect(await db.select(db.transactions).get(), hasLength(1));
+      await debts.deleteDebt(did);
+      expect(await db.select(db.transactions).get(), isEmpty);
+    });
+
+    test('transaksi yang dikelola dari utang tidak bisa dihapus dari Riwayat', () async {
+      final pid = await debts.addPerson('Mira');
+      await debts.addDebt(
+        personId: pid,
+        direction: DebtDirection.borrowed,
+        money: Money(9000, idr),
+        occurredAt: now,
+        now: now,
+      );
+      final tx = (await db.select(db.transactions).get()).single;
+      await expectLater(repo.deleteTransaction(tx.id), throwsA(isA<LinkedTransactionException>()));
+    });
+  });
+
+  group('beranda keseluruhan', () {
+    test('rentang bulan inklusif dan tidak memasukkan bulan lain', () async {
       final cats = await repo.watchAllCategories().first;
       final exp = cats.firstWhere((c) => c.type == TxType.expense).id;
       await repo.addTransaction(
@@ -251,7 +345,7 @@ test('rentang bulan inklusif dan tidak memasukkan bulan lain', () async {
       expect(rows.map((r) => r.tx.amountMinor).toList()..sort(), [100, 200]);
     });
 
-    test('windowBars menampilkan enam bulan termasuk bulan kosong, dan hanya mata uang terpilih', () async {
+    test('monthlyBars hanya memuat bulan berisi data, dan hanya mata uang terpilih', () async {
       final cats = await repo.watchAllCategories().first;
       final exp = cats.firstWhere((c) => c.type == TxType.expense).id;
       final inc = cats.firstWhere((c) => c.type == TxType.income).id;
@@ -263,16 +357,11 @@ test('rentang bulan inklusif dan tidak memasukkan bulan lain', () async {
       await put(TxType.expense, exp, 777, 'IDR', DateTime(2026, 5, 31)); // di luar jendela
       final all = await repo.rows(TxFilter.all, now: now);
 
-      final bars = windowBars(all, 'IDR', DateTime(2026, 11, 18), 6);
-      expect(bars.length, 6);
-      expect(
-        [for (final b in bars) (b.month.year, b.month.month)],
-        [(2026, 6), (2026, 7), (2026, 8), (2026, 9), (2026, 10), (2026, 11)],
-      );
-      expect(bars.first.incomeMinor, 5000);
+      final bars = monthlyBars(all, 'IDR', maxMonths: 6);
+      expect([for (final b in bars) (b.month.year, b.month.month)], [(2026, 5), (2026, 6), (2026, 11)]);
+      expect(bars.first.expenseMinor, 777);
+      expect(bars[1].incomeMinor, 5000);
       expect(bars.last.expenseMinor, 3000);
-      expect(bars.map((b) => b.expenseMinor).reduce((a, b) => a + b), 3000);
-      expect(bars[1].incomeMinor, 0);
     });
   });
 }
