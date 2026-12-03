@@ -33,12 +33,12 @@ void main() {
 
   Future<DebtRow> rowOf(int debtId) async => (await debts.allDebtRows()).firstWhere((r) => r.debt.id == debtId);
 
-  test('migrasi v1 -> v2 menambah tabel piutang dan tidak menyentuh transaksi lama', () async {
+  test('migrasi v2 -> v3 menambah tabel piutang dan tidak menyentuh transaksi lama', () async {
     final dir = Directory.systemTemp.createTempSync('myfinance_debt_mig');
     addTearDown(() => dir.deleteSync(recursive: true));
     final file = File('${dir.path}/mig.db');
 
-    // Simulasikan basis data v1: buat skema lengkap, hapus tabel baru, lalu turunkan user_version.
+    // Simulasikan basis data v2 (skema lengkap sebelum fitur piutang): hapus tabel baru, lalu turunkan user_version.
     final old = AppDatabase(NativeDatabase(file));
     final oldRepo = Repository(old);
     final cats = await oldRepo.watchCategories(TxType.expense).first;
@@ -46,7 +46,7 @@ void main() {
     await old.customStatement('DROP TABLE debt_payments');
     await old.customStatement('DROP TABLE debts');
     await old.customStatement('DROP TABLE persons');
-    await old.customStatement('PRAGMA user_version = 1');
+    await old.customStatement('PRAGMA user_version = 2');
     await old.close();
 
     final upgraded = AppDatabase(NativeDatabase(file));
