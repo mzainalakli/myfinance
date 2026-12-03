@@ -24,8 +24,6 @@ class DebtsPage extends ConsumerWidget {
     final rows = ref.watch(debtRowsProvider).value ?? const <DebtRow>[];
     final style = ref.watch(numberStyleProvider);
     final hidden = ref.watch(hiddenProvider);
-    final tt = Theme.of(context).textTheme;
-    final cs = Theme.of(context).colorScheme;
     final totals = outstandingByDirection(rows);
 
     return Scaffold(
@@ -60,7 +58,7 @@ class DebtsPage extends ConsumerWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Sisa belum lunas', style: tt.labelLarge?.copyWith(color: cs.onSurfaceVariant)),
+                        const AmountTitle('Sisa belum lunas'),
                         const SizedBox(height: Tk.s8),
                         _TotalsLine(
                           label: 'Piutang (akan diterima)',
@@ -197,7 +195,6 @@ class PersonPage extends ConsumerWidget {
     final allRows = ref.watch(debtRowsProvider).value;
     final style = ref.watch(numberStyleProvider);
     final hidden = ref.watch(hiddenProvider);
-    final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
 
     Person? person;
@@ -269,7 +266,7 @@ class PersonPage extends ConsumerWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Sisa belum lunas', style: tt.labelLarge?.copyWith(color: cs.onSurfaceVariant)),
+                      const AmountTitle('Sisa belum lunas'),
                       const SizedBox(height: Tk.s8),
                       if (totals.lent.isEmpty && totals.borrowed.isEmpty)
                         Text('Semua lunas', style: tt.bodyMedium)

@@ -205,6 +205,24 @@ class TxTile extends ConsumerWidget {
 }
 
 /// Kartu rekap per mata uang (tidak pernah menjumlah mata uang berbeda).
+/// Judul bagian yang memuat angka, dengan tombol mata di kanan. Keadaan mata sama di seluruh aplikasi.
+class AmountTitle extends StatelessWidget {
+  final String title;
+  const AmountTitle(this.title, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final tt = Theme.of(context).textTheme;
+    final cs = Theme.of(context).colorScheme;
+    return Row(
+      children: [
+        Expanded(child: Text(title, style: tt.labelLarge?.copyWith(color: cs.onSurfaceVariant))),
+        const HideToggleButton(),
+      ],
+    );
+  }
+}
+
 class SummaryCard extends ConsumerWidget {
   final List<CurrencyTotal> totals;
   final String? title;

@@ -22,7 +22,7 @@ Future<ProviderScope> _boot(Widget Function() child, {Future<void> Function(Shar
 Future<void> main() async {
   runApp(await _boot(() => const MyFinanceApp(), onPrefs: (p) async {
     // "Sembunyikan saldo saat aplikasi dibuka": simpan status efektif agar popup/widget konsisten.
-    if (p.getBool(SettingsNotifier.kHideOnStart) ?? false) await p.setBool(SettingsNotifier.kHidden, true);
+    if (p.getBool(SettingsNotifier.kHideOnStart) ?? true) await p.setBool(SettingsNotifier.kHidden, true);
   }));
 }
 

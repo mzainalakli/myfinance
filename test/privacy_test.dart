@@ -45,12 +45,12 @@ void main() {
       return c;
     }
 
-    test('default: tidak tersembunyi, opsi mati', () async {
+    test('default: angka tertutup saat dibuka, opsi sembunyikan-saat-dibuka aktif, opsi riwayat mati', () async {
       SharedPreferences.setMockInitialValues({});
       final c = await make();
       final s = c.read(settingsProvider);
-      expect(s.balanceHidden, isFalse);
-      expect(s.hideOnStart, isFalse);
+      expect(s.balanceHidden, isTrue);
+      expect(s.hideOnStart, isTrue);
       expect(s.hideHistoryAmounts, isFalse);
       expect(s.historyHidden, isFalse);
     });
@@ -75,6 +75,8 @@ void main() {
       SharedPreferences.setMockInitialValues({});
       final c = await make();
       final n = c.read(settingsProvider.notifier);
+      await n.setHideOnStart(false); // tanpa ini saldo langsung tertutup saat dibuka
+      await n.setBalanceHidden(false);
       await n.setHideHistoryAmounts(true);
       expect(c.read(settingsProvider).historyHidden, isFalse, reason: 'saldo masih tampil');
       await n.setBalanceHidden(true);

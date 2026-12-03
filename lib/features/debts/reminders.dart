@@ -55,6 +55,8 @@ abstract class ReminderScheduler {
 class LocalReminderScheduler implements ReminderScheduler {
   static const _channelId = 'debt_reminders';
   static const _channelName = 'Pengingat piutang & hutang';
+  static const _closeActionId = 'close';
+  static const _autoRemoveMs = 24 * 60 * 60 * 1000;
 
   final FlutterLocalNotificationsPlugin _plugin = FlutterLocalNotificationsPlugin();
   Future<void>? _init;
@@ -86,6 +88,11 @@ class LocalReminderScheduler implements ReminderScheduler {
         _channelName,
         importance: Importance.high,
         priority: Priority.high,
+        // Tidak ongoing: bisa digeser untuk menghapus. Hilang saat diketuk, dan otomatis hilang setelah 24 jam.
+        ongoing: false,
+        autoCancel: true,
+        timeoutAfter: _autoRemoveMs,
+        actions: [AndroidNotificationAction(_closeActionId, 'Tutup', cancelNotification: true)],
       ),
     );
     for (final p in planned) {

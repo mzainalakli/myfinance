@@ -95,8 +95,8 @@ class S {
   static const showBalance = 'Tampilkan saldo';
   static const hideBalance = 'Sembunyikan saldo';
   static const amountHidden = 'Nominal disembunyikan';
-  static const hideOnStart = 'Sembunyikan saldo saat aplikasi dibuka';
-  static const hideOnStartHint = 'Aplikasi selalu mulai dalam keadaan tersembunyi';
+  static const hideOnStart = 'Sembunyikan angka saat aplikasi dibuka';
+  static const hideOnStartHint = 'Bawaan: aktif, angka mulai tertutup. Nonaktifkan untuk melanjutkan keadaan terakhir';
   static const hideHistory = 'Sembunyikan nominal di riwayat';
   static const hideHistoryHint = 'Ikut ikon mata; nominal tampil lagi saat item dibuka untuk diubah';
   static const privacy = 'Privasi';

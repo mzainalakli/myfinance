@@ -257,7 +257,10 @@ class _ImportPageState extends ConsumerState<ImportPage> {
             child: Padding(
               padding: const EdgeInsets.all(Tk.s16),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(S.previewTitle, style: tt.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+                Row(children: [
+                  Expanded(child: Text(S.previewTitle, style: tt.titleSmall?.copyWith(fontWeight: FontWeight.w700))),
+                  const HideToggleButton(),
+                ]),
                 const SizedBox(height: Tk.s8),
                 _row(S.validRows, '${pr.records.length} dari ${pr.totalRows}'),
                 _row(S.willAdd, '${p.toInsert.length}'),

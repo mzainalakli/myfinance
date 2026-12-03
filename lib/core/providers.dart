@@ -42,7 +42,7 @@ class AppSettings {
     this.themeMode = ThemeMode.system,
     this.numberStyle = NumberStyle.id,
     this.balanceHidden = false,
-    this.hideOnStart = false,
+    this.hideOnStart = true,
     this.hideHistoryAmounts = false,
   });
 
@@ -85,8 +85,9 @@ class SettingsNotifier extends Notifier<AppSettings> {
       defaultType: TxType.values.asNameMap()[p.getString(_kType)] ?? TxType.expense,
       themeMode: ThemeMode.values.asNameMap()[p.getString(_kTheme)] ?? ThemeMode.system,
       numberStyle: NumberStyle.values.asNameMap()[p.getString(_kNum)] ?? NumberStyle.id,
-      balanceHidden: p.getBool(kHidden) ?? false,
-      hideOnStart: p.getBool(kHideOnStart) ?? false,
+      // Bawaan: angka tertutup saat aplikasi dibuka. Bila pengguna mematikan opsi itu, pakai keadaan terakhir.
+      balanceHidden: (p.getBool(kHideOnStart) ?? true) ? true : (p.getBool(kHidden) ?? false),
+      hideOnStart: p.getBool(kHideOnStart) ?? true,
       hideHistoryAmounts: p.getBool(kHideHistory) ?? false,
     );
   }

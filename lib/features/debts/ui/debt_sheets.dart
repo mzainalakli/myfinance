@@ -430,6 +430,7 @@ class _DebtDetail extends ConsumerWidget {
             Text('${directionLabel(r.debt.direction)} · ${r.person.name}', style: tt.titleMedium),
             if (r.debt.note.isNotEmpty) Text(r.debt.note, style: tt.bodyMedium?.copyWith(color: cs.onSurfaceVariant)),
             const SizedBox(height: Tk.s12),
+            const Align(alignment: Alignment.centerRight, child: HideToggleButton()),
             Row(
               children: [
                 Expanded(child: Text('Total', style: tt.labelMedium)),
