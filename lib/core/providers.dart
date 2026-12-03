@@ -2,12 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../features/debts/data/debt_models.dart';
+import '../features/debts/data/debt_repository.dart';
+import '../features/debts/reminders.dart';
 import '../features/transactions/data/repository.dart';
 import '../features/widget/widget_service.dart';
 import '../features/transactions/data/summary.dart';
 import '../features/transactions/data/tx_filter.dart';
 import 'db/database.dart';
 import 'money/money.dart';
+import 'util/dates.dart';
 
 final sharedPrefsProvider = Provider<SharedPreferences>((ref) => throw UnimplementedError());
 
@@ -18,6 +22,8 @@ final dbProvider = Provider<AppDatabase>((ref) {
 });
 
 final repoProvider = Provider<Repository>((ref) => Repository(ref.watch(dbProvider)));
+final debtRepoProvider = Provider<DebtRepository>((ref) => DebtRepository(ref.watch(dbProvider)));
+final reminderSchedulerProvider = Provider<ReminderScheduler>((ref) => LocalReminderScheduler());
 
 // ---------- pengaturan ----------
 
@@ -148,11 +154,46 @@ final filterProvider = NotifierProvider<FilterNotifier, TxFilter>(FilterNotifier
 final rowsProvider = StreamProvider.family<List<TxRow>, TxFilter>(
     (ref, f) => ref.watch(repoProvider).watchRows(f));
 
-final recentRowsProvider = StreamProvider<List<TxRow>>(
-    (ref) => ref.watch(repoProvider).watchRows(TxFilter.all, limit: 5));
+// ---------- beranda: per bulan ----------
 
-final monthRowsProvider = StreamProvider<List<TxRow>>(
-    (ref) => ref.watch(repoProvider).watchRows(const TxFilter(period: QuickPeriod.month)));
+/// Bulan yang sedang ditampilkan di beranda (selalu tanggal 1, pukul 00.00 lokal).
+class HomeMonthNotifier extends Notifier<DateTime> {
+  @override
+  DateTime build() => startOfMonth(DateTime.now());
+  void shift(int months) => state = DateTime(state.year, state.month + months);
+  void reset() => state = startOfMonth(DateTime.now());
+}
+
+final homeMonthProvider = NotifierProvider<HomeMonthNotifier, DateTime>(HomeMonthNotifier.new);
+
+/// Rentang [bulan, akhir bulan] inklusif untuk bulan tertentu.
+DayRange monthRange(DateTime month) =>
+    DayRange(startOfMonth(month), addDays(DateTime(month.year, month.month + 1), -1));
+
+/// Transaksi satu bulan (untuk rekap beranda).
+final homeMonthRowsProvider = StreamProvider.family<List<TxRow>, DateTime>(
+    (ref, m) => ref.watch(repoProvider).watchRows(TxFilter(customRange: monthRange(m))));
+
+/// Lima transaksi terbaru di bulan yang dipilih.
+final homeRecentRowsProvider = StreamProvider.family<List<TxRow>, DateTime>(
+    (ref, m) => ref.watch(repoProvider).watchRows(TxFilter(customRange: monthRange(m)), limit: 5));
+
+/// Transaksi [count] bulan sampai [endMonth] (termasuk) untuk grafik perbandingan.
+final windowRowsProvider = StreamProvider.family<List<TxRow>, ({DateTime end, int count})>((ref, k) {
+  final start = DateTime(k.end.year, k.end.month - (k.count - 1));
+  return ref
+      .watch(repoProvider)
+      .watchRows(TxFilter(customRange: DayRange(startOfMonth(start), monthRange(k.end).end)));
+});
+
+// ---------- piutang & hutang ----------
+
+final personsProvider = StreamProvider<List<Person>>((ref) => ref.watch(debtRepoProvider).watchPersons());
+
+final debtRowsProvider = StreamProvider<List<DebtRow>>((ref) => ref.watch(debtRepoProvider).watchDebtRows());
+
+final debtPaymentsProvider = StreamProvider.family<List<DebtPaymentRow>, int>(
+    (ref, debtId) => ref.watch(debtRepoProvider).watchPayments(debtId));
 
 final categoriesByUsageProvider = StreamProvider.family<List<Category>, TxType>(
     (ref, t) => ref.watch(repoProvider).watchCategoriesByUsage(t));

@@ -11,6 +11,9 @@ part 'database.g.dart';
 
 enum TxType { income, expense }
 
+/// Arah piutang/hutang. [lent] = piutang (orang itu berutang kepada saya); [borrowed] = hutang (saya berutang).
+enum DebtDirection { lent, borrowed }
+
 @TableIndex(name: 'idx_tx_occurred', columns: {#occurredAt})
 @TableIndex(name: 'idx_tx_category', columns: {#categoryId})
 class Transactions extends Table {
@@ -46,12 +49,43 @@ class Templates extends Table {
   IntColumn get sortOrder => integer().withDefault(const Constant(0))();
 }
 
-@DriftDatabase(tables: [Transactions, Categories, Templates])
+/// Orang yang punya piutang/hutang. Satu orang bisa punya banyak catatan.
+class Persons extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get name => text().withLength(min: 1, max: 40)();
+  IntColumn get createdAt => integer()();
+}
+
+/// Satu catatan piutang/hutang. Sisa = [amountMinor] dikurangi total [DebtPayments].
+class Debts extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get personId => integer().references(Persons, #id, onDelete: KeyAction.cascade)();
+  TextColumn get direction => textEnum<DebtDirection>()();
+  /// Satuan terkecil (sen). Jangan pernah double.
+  IntColumn get amountMinor => integer()();
+  TextColumn get currencyCode => text().withLength(min: 3, max: 3)();
+  TextColumn get note => text().withDefault(const Constant(''))();
+  IntColumn get createdAt => integer()();
+  /// Kapan diingatkan, UTC epoch milidetik. Null = tanpa pengingat.
+  IntColumn get remindAt => integer().nullable()();
+}
+
+/// Pengembalian (sebagian atau penuh) untuk satu catatan piutang/hutang.
+class DebtPayments extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get debtId => integer().references(Debts, #id, onDelete: KeyAction.cascade)();
+  IntColumn get amountMinor => integer()();
+  /// UTC epoch milidetik.
+  IntColumn get paidAt => integer()();
+  TextColumn get note => text().withDefault(const Constant(''))();
+}
+
+@DriftDatabase(tables: [Transactions, Categories, Templates, Persons, Debts, DebtPayments])
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
 
   /// Naikkan angka ini dan tambah langkah di [onUpgrade] untuk setiap perubahan skema.
-  static const int currentVersion = 1;
+  static const int currentVersion = 2;
 
   @override
   int get schemaVersion => currentVersion;
@@ -63,8 +97,12 @@ class AppDatabase extends _$AppDatabase {
           await _seedCategories();
         },
         onUpgrade: (m, from, to) async {
-          // v1 -> v2 dst. ditambahkan di sini, berurutan:
-          // if (from < 2) { await m.addColumn(...); }
+          // v1 -> v2: piutang/hutang. Berurutan; langkah baru ditambahkan di bawah.
+          if (from < 2) {
+            await m.createTable(persons);
+            await m.createTable(debts);
+            await m.createTable(debtPayments);
+          }
         },
         beforeOpen: (details) async {
           await customStatement('PRAGMA foreign_keys = ON');
@@ -103,6 +141,9 @@ class AppDatabase extends _$AppDatabase {
         const TableUpdate('transactions'),
         const TableUpdate('categories'),
         const TableUpdate('templates'),
+        const TableUpdate('persons'),
+        const TableUpdate('debts'),
+        const TableUpdate('debt_payments'),
       });
 }
 

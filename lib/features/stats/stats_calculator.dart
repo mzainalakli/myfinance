@@ -22,8 +22,7 @@ class TrendPoint {
 }
 
 /// Mata uang yang ada di data, diurut dari transaksi terbanyak.
-List<String> currenciesIn(List<TxRow> rows) =>
-    summarize(rows.map((r) => r.tx)).map((t) => t.currency.code).toList();
+List<String> currenciesIn(List<TxRow> rows) => summarize(rows.map((r) => r.tx)).map((t) => t.currency.code).toList();
 
 List<CategorySlice> categoryBreakdown(List<TxRow> rows, TxType type, String currency) {
   final sums = <int, int>{};
@@ -74,6 +73,28 @@ List<TrendPoint> balanceTrend(List<TxRow> rows, String currency, {int maxPoints 
   final out = <TrendPoint>[];
   for (var i = 1; i <= maxPoints; i++) {
     out.add(pts[(i * step).ceil() - 1]);
+  }
+  return out;
+}
+
+/// Pemasukan dan pengeluaran tiap bulan untuk [count] bulan berakhir di [endMonth] (termasuk).
+/// Berbeda dengan [monthlyBars], bulan tanpa data tetap ada sebagai nol agar sumbu waktunya utuh.
+List<MonthBar> windowBars(List<TxRow> rows, String currency, DateTime endMonth, int count) {
+  final first = DateTime(endMonth.year, endMonth.month - (count - 1));
+  final last = startOfMonth(endMonth);
+  final inc = <DateTime, int>{};
+  final exp = <DateTime, int>{};
+  for (final r in rows) {
+    if (r.tx.currencyCode != currency) continue;
+    final m = startOfMonth(fromEpochMs(r.tx.occurredAt));
+    if (m.isBefore(first) || m.isAfter(last)) continue;
+    final t = r.isIncome ? inc : exp;
+    t[m] = (t[m] ?? 0) + r.tx.amountMinor;
+  }
+  final out = <MonthBar>[];
+  for (var i = 0; i < count; i++) {
+    final m = DateTime(first.year, first.month + i);
+    out.add(MonthBar(m, inc[m] ?? 0, exp[m] ?? 0));
   }
   return out;
 }

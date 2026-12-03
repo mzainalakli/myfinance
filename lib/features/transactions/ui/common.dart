@@ -182,9 +182,12 @@ class SummaryCard extends ConsumerWidget {
   final List<CurrencyTotal> totals;
   final String? title;
 
+  /// Pengganti [title] bila judulnya perlu widget sendiri (mis. navigasi bulan). Ikon mata tetap di kanan.
+  final Widget? header;
+
   /// Tampilkan ikon mata di judul kartu dan izinkan ketuk angka untuk menyembunyikan (Beranda).
   final bool showEye;
-  const SummaryCard({super.key, required this.totals, this.title, this.showEye = false});
+  const SummaryCard({super.key, required this.totals, this.title, this.header, this.showEye = false});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -210,9 +213,9 @@ class SummaryCard extends ConsumerWidget {
       child: Padding(
         padding: const EdgeInsets.all(Tk.s16),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          if (title != null)
+          if (title != null || header != null)
             Row(children: [
-              Expanded(child: Text(title!, style: tt.labelLarge?.copyWith(color: cs.onSurfaceVariant))),
+              Expanded(child: header ?? Text(title!, style: tt.labelLarge?.copyWith(color: cs.onSurfaceVariant))),
               if (showEye) const HideToggleButton(),
             ]),
           if (totals.isEmpty)
@@ -222,7 +225,7 @@ class SummaryCard extends ConsumerWidget {
             ),
           for (var i = 0; i < totals.length; i++) ...[
             if (i > 0) const Divider(height: Tk.s24),
-            if (title != null || i > 0) const SizedBox(height: Tk.s4),
+            if (title != null || header != null || i > 0) const SizedBox(height: Tk.s4),
             GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: showEye ? () => ref.read(settingsProvider.notifier).toggleBalanceHidden() : null,

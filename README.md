@@ -21,6 +21,12 @@ Catatan: bila sebelumnya memasang APK debug/uji, aplikasi itu harus di-uninstall
 - **Riwayat**: dikelompokkan per hari. Geser ke kanan untuk ubah, ke kiri untuk hapus (bisa diurungkan).
   Chip periode dan tombol filter menempel di bawah judul (di luar jalur tombol Catat). Ikon bagikan di atas mengekspor CSV sesuai filter.
 - **Statistik**: donat per kategori, batang per bulan, tren selisih. Mengikuti filter yang sama; per satu mata uang.
+- **Beranda**: tampil per bulan. Ganti bulan dengan panah di kartu saldo (ketuk nama bulan untuk kembali ke bulan ini).
+  Di bawahnya ada grafik **pemasukan vs pengeluaran** 6 bulan terakhir, dan ringkasan piutang/hutang.
+- **Piutang & hutang**: buka dari kartu *Piutang & hutang* di Beranda. Catat per orang: **piutang** (orang itu berutang
+  kepada kamu) atau **hutang** (kamu berutang). Catat pengembalian sebagian atau penuh; sisa dihitung otomatis.
+  Beri **waktu pengingat** agar notifikasi muncul pada saat itu (Android bisa menundanya beberapa menit untuk hemat baterai).
+  Notifikasi tidak menampilkan nominal. Piutang/hutang tidak dihitung dalam saldo dan tidak ikut ekspor CSV.
 - **Pengaturan** (ikon di Beranda): mata uang/jenis default, tema, format angka, kelola kategori (ubah nama/ikon/warna, hapus, arsip + pulihkan, pindahkan transaksi, urut dengan drag), ekspor semua.
 - **Ekspor lalu impor CSV**: Riwayat (ikon bagikan, sesuai filter) atau Pengaturan → *Ekspor semua data* menghasilkan
   berkas CSV. Pengaturan → *Impor data (CSV)* membaca berkas itu kembali: pilih berkas → pratinjau (jumlah valid, duplikat,

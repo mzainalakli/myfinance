@@ -9,6 +9,8 @@ import 'core/providers.dart';
 import 'core/strings.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/tokens.dart';
+import 'features/debts/sync.dart';
+import 'features/debts/ui/debts_page.dart';
 import 'features/settings/categories_page.dart';
 import 'features/settings/import_page.dart';
 import 'features/settings/settings_page.dart';
@@ -33,6 +35,16 @@ GoRouter buildRouter({String initialLocation = '/home'}) => GoRouter(
         StatefulShellBranch(routes: [GoRoute(path: '/home', builder: (_, _) => const HomePage())]),
         StatefulShellBranch(routes: [GoRoute(path: '/history', builder: (_, _) => const HistoryPage())]),
         StatefulShellBranch(routes: [GoRoute(path: '/stats', builder: (_, _) => const StatsPage())]),
+      ],
+    ),
+    GoRoute(
+      path: '/debts',
+      builder: (_, _) => const DebtsPage(),
+      routes: [
+        GoRoute(
+          path: 'person/:id',
+          builder: (_, state) => PersonPage(personId: int.parse(state.pathParameters['id']!)),
+        ),
       ],
     ),
     GoRoute(
@@ -61,7 +73,10 @@ class _MyFinanceAppState extends ConsumerState<MyFinanceApp> with WidgetsBinding
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _syncWidget());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _syncWidget();
+      _syncReminders();
+    });
   }
 
   @override
@@ -72,6 +87,9 @@ class _MyFinanceAppState extends ConsumerState<MyFinanceApp> with WidgetsBinding
 
   void _syncWidget() => WidgetService.refresh(ref.read(repoProvider), ref.read(settingsProvider));
 
+  /// Pengingat dibangun ulang dari data setiap kali aplikasi dibuka atau kembali aktif.
+  void _syncReminders() => syncDebtReminders(ref.read(debtRepoProvider), ref.read(reminderSchedulerProvider));
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
@@ -79,6 +97,7 @@ class _MyFinanceAppState extends ConsumerState<MyFinanceApp> with WidgetsBinding
       ref.read(dbProvider).refreshAll();
       ref.invalidate(rowsProvider);
       _syncWidget();
+      _syncReminders();
     }
   }
 
