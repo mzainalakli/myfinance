@@ -1,5 +1,8 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/providers.dart';
+import '../widget/widget_service.dart';
 import 'data/debt_repository.dart';
 import 'reminders.dart';
 
@@ -12,4 +15,11 @@ Future<void> syncDebtReminders(DebtRepository repo, ReminderScheduler scheduler)
   } catch (e, st) {
     debugPrint('Sinkronisasi pengingat gagal: $e\n$st');
   }
+}
+
+/// Setelah piutang/hutang atau pengembaliannya berubah: jadwalkan ulang pengingat dan perbarui widget
+/// (kas berubah karena pencatatan utang ikut menulis transaksi).
+Future<void> refreshAfterDebtChange(WidgetRef ref) async {
+  await syncDebtReminders(ref.read(debtRepoProvider), ref.read(reminderSchedulerProvider));
+  await WidgetService.refresh(ref.read(repoProvider), ref.read(settingsProvider));
 }

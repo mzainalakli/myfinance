@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -5,10 +7,10 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/app_config.dart';
 import '../../../core/money/currencies.dart';
+import '../../../core/money/money.dart';
 import '../../../core/providers.dart';
 import '../../../core/strings.dart';
 import '../../../core/theme/tokens.dart';
-import '../../../core/util/dates.dart';
 import '../../../core/util/format.dart';
 import '../../debts/data/debt_models.dart';
 import '../../stats/stats_calculator.dart';
@@ -16,19 +18,19 @@ import '../data/summary.dart';
 import 'common.dart';
 import 'quick_add_sheet.dart';
 
-/// Jumlah bulan yang dibandingkan di grafik beranda.
-const kCompareMonths = 6;
+/// Jumlah bulan terakhir yang ditampilkan di grafik beranda.
+const kCompareMonths = 12;
 
+/// Beranda menampilkan keuangan keseluruhan (sepanjang waktu), bukan per bulan.
 class HomePage extends ConsumerWidget {
   const HomePage({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final month = ref.watch(homeMonthProvider);
-    final rows = ref.watch(homeMonthRowsProvider(month));
-    final recent = ref.watch(homeRecentRowsProvider(month));
-    final cs = Theme.of(context).colorScheme;
+    final all = ref.watch(allRowsProvider);
+    final recent = ref.watch(recentRowsProvider);
     final tt = Theme.of(context).textTheme;
+    final cs = Theme.of(context).colorScheme;
 
     return SafeArea(
       bottom: false,
@@ -48,19 +50,15 @@ class HomePage extends ConsumerWidget {
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(Tk.s16, Tk.s8, Tk.s16, Tk.s8),
-              child: rows.when(
-                data: (r) =>
-                    SummaryCard(header: const _MonthNav(), showEye: true, totals: summarize(r.map((x) => x.tx))),
+              child: all.when(
+                data: (r) => const _OverallCard(),
                 loading: () => const SizedBox(height: 120, child: Card()),
                 error: (e, _) => Text('$e'),
               ),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(Tk.s16, Tk.s16, Tk.s16, Tk.s4),
-              child: Text(
-                'Terbaru di ${monthLabel(month)}',
-                style: tt.labelLarge?.copyWith(color: cs.onSurfaceVariant),
-              ),
+              child: Text('Terbaru', style: tt.labelLarge?.copyWith(color: cs.onSurfaceVariant)),
             ),
             recent.when(
               data: (r) => r.isEmpty
@@ -90,9 +88,8 @@ class HomePage extends ConsumerWidget {
               loading: () => const SkeletonList(count: 4),
               error: (e, _) => Text('$e'),
             ),
-            // Grafik dan ringkasan piutang ditaruh di bawah daftar agar daftar terbaru tidak jatuh di bawah FAB.
+            // Grafik ditaruh di bawah daftar agar daftar terbaru tidak jatuh di bawah FAB.
             const _CompareChart(),
-            const _DebtsShortcut(),
           ],
         ),
       ),
@@ -100,58 +97,132 @@ class HomePage extends ConsumerWidget {
   }
 }
 
-/// Pindah bulan di kartu saldo. Ketuk nama bulan untuk kembali ke bulan ini. Bulan depan tidak bisa dipilih.
-class _MonthNav extends ConsumerWidget {
-  const _MonthNav();
+/// Kartu keuangan keseluruhan per mata uang: saldo kas, piutang, hutang, dan posisi bersih.
+/// Posisi bersih = saldo + piutang - hutang.
+class _OverallCard extends ConsumerWidget {
+  const _OverallCard();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final month = ref.watch(homeMonthProvider);
-    final notifier = ref.read(homeMonthProvider.notifier);
-    final current = startOfMonth(DateTime.now());
+    final all = ref.watch(allRowsProvider).value ?? const <TxRow>[];
+    final debts = ref.watch(debtRowsProvider).value ?? const <DebtRow>[];
+    final defaultCode = ref.watch(settingsProvider.select((s) => s.defaultCurrency));
+    final style = ref.watch(numberStyleProvider);
+    final hidden = ref.watch(hiddenProvider);
     final tt = Theme.of(context).textTheme;
     final cs = Theme.of(context).colorScheme;
-    return Row(
-      children: [
-        IconButton(
-          tooltip: 'Bulan sebelumnya',
-          constraints: const BoxConstraints(minWidth: Tk.touch, minHeight: Tk.touch),
-          onPressed: () => notifier.shift(-1),
-          icon: const Icon(Icons.chevron_left),
-        ),
-        Expanded(
-          child: InkWell(
-            borderRadius: BorderRadius.circular(Tk.rSm),
-            onTap: month == current ? null : notifier.reset,
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(
-                'Saldo ${monthLabel(month)}',
-                maxLines: 1,
-                style: tt.labelLarge?.copyWith(color: cs.onSurfaceVariant),
-              ),
+
+    final saldo = {for (final t in summarize(all.map((x) => x.tx))) t.currency.code: t.net.minor};
+    final outstanding = outstandingByDirection(debts);
+    int sumOf(List<OutstandingTotal> list, String code) =>
+        list.where((t) => t.currencyCode == code).fold(0, (s, t) => s + t.minor);
+
+    final codes = <String>{
+      ...saldo.keys,
+      ...outstanding.lent.map((t) => t.currencyCode),
+      ...outstanding.borrowed.map((t) => t.currencyCode),
+    }.toList();
+    // Mata uang default ditaruh pertama, sisanya berurutan kode.
+    codes.sort((a, b) => a == defaultCode ? -1 : (b == defaultCode ? 1 : a.compareTo(b)));
+
+    Widget cell(String label, Money value, Color color) => Expanded(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: tt.labelMedium?.copyWith(color: cs.onSurfaceVariant)),
+          const SizedBox(height: 2),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: MoneyText(
+              value,
+              style: style,
+              hidden: hidden,
+              textStyle: tt.bodyMedium?.copyWith(color: color, fontWeight: FontWeight.w700),
             ),
           ),
+        ],
+      ),
+    );
+
+    return Card(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(Tk.rMd),
+        onTap: () => context.push('/debts'),
+        child: Padding(
+          padding: const EdgeInsets.all(Tk.s16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text('Keuangan saya', style: tt.labelLarge?.copyWith(color: cs.onSurfaceVariant)),
+                  ),
+                  // Ketuk kartu membuka Piutang & hutang per orang; ikon ini menandainya.
+                  Icon(Icons.chevron_right, size: 20, color: cs.onSurfaceVariant),
+                  const HideToggleButton(),
+                ],
+              ),
+              if (codes.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: Tk.s4),
+                  child: Text('—', style: tt.headlineSmall),
+                ),
+              for (var i = 0; i < codes.length; i++) ...[
+                if (i > 0) const Divider(height: Tk.s24),
+                Builder(
+                  builder: (_) {
+                    final code = codes[i];
+                    final cur = currencyByCode(code);
+                    final lent = sumOf(outstanding.lent, code);
+                    final borrowed = sumOf(outstanding.borrowed, code);
+                    final cash = saldo[code] ?? 0;
+                    final net = cash + lent - borrowed;
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (codes.length > 1) Text(code, style: tt.labelSmall?.copyWith(color: cs.onSurfaceVariant)),
+                        Text('Saldo kas', style: tt.labelMedium?.copyWith(color: cs.onSurfaceVariant)),
+                        const SizedBox(height: 2),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: MoneyText(
+                            Money(cash, cur),
+                            style: style,
+                            hidden: hidden,
+                            textStyle: tt.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                        const SizedBox(height: Tk.s8),
+                        Row(
+                          children: [
+                            cell('Piutang', Money(lent, cur), context.incomeColor),
+                            cell('Hutang', Money(borrowed, cur), context.expenseColor),
+                            cell('Posisi bersih', Money(net, cur), cs.onSurface),
+                          ],
+                        ),
+                      ],
+                    );
+                  },
+                ),
+              ],
+            ],
+          ),
         ),
-        IconButton(
-          tooltip: 'Bulan berikutnya',
-          constraints: const BoxConstraints(minWidth: Tk.touch, minHeight: Tk.touch),
-          onPressed: month.isBefore(current) ? () => notifier.shift(1) : null,
-          icon: const Icon(Icons.chevron_right),
-        ),
-      ],
+      ),
     );
   }
 }
 
-/// Grafik pemasukan vs pengeluaran [kCompareMonths] bulan sampai bulan yang dipilih.
+/// Grafik pemasukan vs pengeluaran per bulan (keseluruhan), [kCompareMonths] bulan terakhir yang punya data.
 class _CompareChart extends ConsumerWidget {
   const _CompareChart();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final month = ref.watch(homeMonthProvider);
-    final rows = ref.watch(windowRowsProvider((end: month, count: kCompareMonths)));
+    final rows = ref.watch(allRowsProvider);
     final defaultCode = ref.watch(settingsProvider.select((s) => s.defaultCurrency));
     final hidden = ref.watch(hiddenProvider);
     final tt = Theme.of(context).textTheme;
@@ -193,8 +264,11 @@ class _CompareChart extends ConsumerWidget {
         }
         final code = codes.contains(defaultCode) ? defaultCode : codes.first;
         final currency = currencyByCode(code);
-        final bars = windowBars(r, code, month, kCompareMonths);
-        final maxV = bars.fold<int>(0, (m, b) => [m, b.incomeMinor, b.expenseMinor].reduce((x, y) => x > y ? x : y));
+        final bars = monthlyBars(r, code, maxMonths: kCompareMonths);
+        var maxV = 0;
+        for (final b in bars) {
+          maxV = max(maxV, max(b.incomeMinor, b.expenseMinor));
+        }
         double v(int minor) => minor / _pow10(currency.decimals);
 
         final chart = SizedBox(
@@ -280,7 +354,7 @@ class _CompareChart extends ConsumerWidget {
               ),
             ],
           ),
-          sub: '$kCompareMonths bulan terakhir · ${currency.code}',
+          sub: 'Sepanjang waktu · $kCompareMonths bulan terakhir · ${currency.code}',
         );
       },
     );
@@ -312,92 +386,4 @@ class _Dot extends StatelessWidget {
       Text(label, style: Theme.of(context).textTheme.labelMedium),
     ],
   );
-}
-
-/// Ringkasan piutang dan hutang yang belum lunas; ketuk untuk membuka halaman per orang.
-class _DebtsShortcut extends ConsumerWidget {
-  const _DebtsShortcut();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final style = ref.watch(numberStyleProvider);
-    final hidden = ref.watch(hiddenProvider);
-    final rows = ref.watch(debtRowsProvider);
-    final tt = Theme.of(context).textTheme;
-    final cs = Theme.of(context).colorScheme;
-
-    Widget line(String label, List<OutstandingTotal> totals, Color color) => Padding(
-      padding: const EdgeInsets.only(top: Tk.s4),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(label, style: tt.labelMedium?.copyWith(color: cs.onSurfaceVariant)),
-          ),
-          if (totals.isEmpty)
-            Text('—', style: tt.bodyMedium)
-          else
-            Flexible(
-              child: Wrap(
-                alignment: WrapAlignment.end,
-                spacing: Tk.s12,
-                children: [
-                  for (final t in totals)
-                    MoneyText(
-                      t.money,
-                      style: style,
-                      hidden: hidden,
-                      textStyle: tt.bodyMedium?.copyWith(color: color, fontWeight: FontWeight.w700),
-                    ),
-                ],
-              ),
-            ),
-        ],
-      ),
-    );
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(Tk.s16, Tk.s8, Tk.s16, Tk.s8),
-      child: Card(
-        child: InkWell(
-          borderRadius: BorderRadius.circular(Tk.rMd),
-          onTap: () => context.push('/debts'),
-          child: Padding(
-            padding: const EdgeInsets.all(Tk.s16),
-            child: rows.when(
-              loading: () => const SizedBox(height: 96),
-              error: (e, _) => Text('$e'),
-              data: (r) {
-                final o = outstandingByDirection(r);
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text('Piutang & hutang', style: tt.labelLarge?.copyWith(color: cs.onSurfaceVariant)),
-                        ),
-                        Icon(Icons.chevron_right, color: cs.onSurfaceVariant),
-                      ],
-                    ),
-                    if (r.isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(top: Tk.s4),
-                        child: Text(
-                          'Catat piutang dan hutang per orang, lengkap dengan pengingat.',
-                          style: tt.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
-                        ),
-                      )
-                    else ...[
-                      line('Piutang (akan diterima)', o.lent, context.incomeColor),
-                      line('Hutang (harus dibayar)', o.borrowed, context.expenseColor),
-                    ],
-                  ],
-                );
-              },
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }

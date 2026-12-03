@@ -21,17 +21,26 @@ enum DebtDirection { lent, borrowed }
 class Transactions extends Table {
   IntColumn get id => integer().autoIncrement()();
   TextColumn get type => textEnum<TxType>()();
+
   /// Satuan terkecil (sen). Jangan pernah double.
   IntColumn get amountMinor => integer()();
   TextColumn get currencyCode => text().withLength(min: 3, max: 3)();
   IntColumn get categoryId => integer().references(Categories, #id)();
   TextColumn get note => text().withDefault(const Constant(''))();
+
   /// UTC epoch milidetik.
   IntColumn get occurredAt => integer()();
   IntColumn get createdAt => integer()();
   IntColumn get updatedAt => integer()();
+
   /// Nomor faktur elektronik Taiwan (mis. HB35094463), NULL untuk catatan biasa.
   TextColumn get invoiceNo => text().named('nomor_faktur').nullable()();
+
+  /// Transaksi yang lahir dari piutang/hutang (kas ikut berubah). Dihapus otomatis bersama catatannya.
+  IntColumn get debtId => integer().nullable().references(Debts, #id, onDelete: KeyAction.cascade)();
+
+  /// Transaksi dari satu pengembalian. Dihapus otomatis bersama pengembaliannya.
+  IntColumn get debtPaymentId => integer().nullable().references(DebtPayments, #id, onDelete: KeyAction.cascade)();
 }
 
 class Categories extends Table {
@@ -78,11 +87,13 @@ class Debts extends Table {
   IntColumn get id => integer().autoIncrement()();
   IntColumn get personId => integer().references(Persons, #id, onDelete: KeyAction.cascade)();
   TextColumn get direction => textEnum<DebtDirection>()();
+
   /// Satuan terkecil (sen). Jangan pernah double.
   IntColumn get amountMinor => integer()();
   TextColumn get currencyCode => text().withLength(min: 3, max: 3)();
   TextColumn get note => text().withDefault(const Constant(''))();
   IntColumn get createdAt => integer()();
+
   /// Kapan diingatkan, UTC epoch milidetik. Null = tanpa pengingat.
   IntColumn get remindAt => integer().nullable()();
 }
@@ -92,6 +103,7 @@ class DebtPayments extends Table {
   IntColumn get id => integer().autoIncrement()();
   IntColumn get debtId => integer().references(Debts, #id, onDelete: KeyAction.cascade)();
   IntColumn get amountMinor => integer()();
+
   /// UTC epoch milidetik.
   IntColumn get paidAt => integer()();
   TextColumn get note => text().withDefault(const Constant(''))();
@@ -102,43 +114,47 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
 
   /// Naikkan angka ini dan tambah langkah di [onUpgrade] untuk setiap perubahan skema.
-  static const int currentVersion = 3;
+  static const int currentVersion = 4;
 
   @override
   int get schemaVersion => currentVersion;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
-        onCreate: (m) async {
-          await m.createAll();
-          await _seedCategories();
-        },
-        onUpgrade: (m, from, to) async {
-          // Langkah bertingkat berurutan; tidak pernah menghapus data.
-          if (from < 2) {
-            // v2: faktur elektronik (nomor faktur unik + ingatan penjual).
-            await m.addColumn(transactions, transactions.invoiceNo);
-            await m.createIndex(idxTxNomorFaktur);
-            await m.createTable(sellers);
-          }
-          // v3: piutang/hutang per orang (tabel baru saja; data lama tidak disentuh).
-          if (from < 3) {
-            await m.createTable(persons);
-            await m.createTable(debts);
-            await m.createTable(debtPayments);
-          }
-        },
-        beforeOpen: (details) async {
-          await customStatement('PRAGMA foreign_keys = ON');
-        },
-      );
+    onCreate: (m) async {
+      await m.createAll();
+      await _seedCategories();
+    },
+    onUpgrade: (m, from, to) async {
+      // Langkah bertingkat berurutan; tidak pernah menghapus data.
+      if (from < 2) {
+        // v2: faktur elektronik (nomor faktur unik + ingatan penjual).
+        await m.addColumn(transactions, transactions.invoiceNo);
+        await m.createIndex(idxTxNomorFaktur);
+        await m.createTable(sellers);
+      }
+      // v3: piutang/hutang per orang (tabel baru saja; data lama tidak disentuh).
+      if (from < 3) {
+        await m.createTable(persons);
+        await m.createTable(debts);
+        await m.createTable(debtPayments);
+      }
+      // v4: transaksi bisa terhubung ke piutang/hutang (kolom baru, NULL untuk catatan biasa).
+      if (from < 4) {
+        await m.addColumn(transactions, transactions.debtId);
+        await m.addColumn(transactions, transactions.debtPaymentId);
+      }
+    },
+    beforeOpen: (details) async {
+      await customStatement('PRAGMA foreign_keys = ON');
+    },
+  );
 
   Future<void> _seedCategories() async {
     var i = 0;
     Future<void> add(String name, String icon, int color, TxType t) async {
-      await into(categories).insert(CategoriesCompanion.insert(
-        name: name, icon: icon, color: color, type: t, sortOrder: Value(i++),
-      ));
+      await into(categories)
+          .insert(CategoriesCompanion.insert(name: name, icon: icon, color: color, type: t, sortOrder: Value(i++)));
     }
 
     const x = TxType.expense;
@@ -162,14 +178,14 @@ class AppDatabase extends _$AppDatabase {
   /// Dipanggil saat aplikasi kembali aktif: tulisan dari popup (isolate/engine lain,
   /// koneksi lain ke file yang sama) tidak otomatis memicu stream di sini.
   void refreshAll() => notifyUpdates({
-        const TableUpdate('transactions'),
-        const TableUpdate('categories'),
-        const TableUpdate('templates'),
-        const TableUpdate('penjual'),
-        const TableUpdate('persons'),
-        const TableUpdate('debts'),
-        const TableUpdate('debt_payments'),
-      });
+    const TableUpdate('transactions'),
+    const TableUpdate('categories'),
+    const TableUpdate('templates'),
+    const TableUpdate('penjual'),
+    const TableUpdate('persons'),
+    const TableUpdate('debts'),
+    const TableUpdate('debt_payments'),
+  });
 }
 
 /// Satu file DB dipakai bersama aplikasi utama dan popup. WAL + busy_timeout agar
@@ -178,10 +194,13 @@ QueryExecutor openAppConnection() {
   return LazyDatabase(() async {
     final dir = await getApplicationSupportDirectory();
     final file = File(p.join(dir.path, AppConfig.dbFileName));
-    return NativeDatabase(file, setup: (db) {
-      db.execute('PRAGMA journal_mode = WAL');
-      db.execute('PRAGMA busy_timeout = 5000');
-      db.execute('PRAGMA synchronous = NORMAL');
-    });
+    return NativeDatabase(
+      file,
+      setup: (db) {
+        db.execute('PRAGMA journal_mode = WAL');
+        db.execute('PRAGMA busy_timeout = 5000');
+        db.execute('PRAGMA synchronous = NORMAL');
+      },
+    );
   });
 }

@@ -58,16 +58,15 @@ class AppSettings {
     bool? balanceHidden,
     bool? hideOnStart,
     bool? hideHistoryAmounts,
-  }) =>
-      AppSettings(
-        balanceHidden: balanceHidden ?? this.balanceHidden,
-        hideOnStart: hideOnStart ?? this.hideOnStart,
-        hideHistoryAmounts: hideHistoryAmounts ?? this.hideHistoryAmounts,
-        defaultCurrency: defaultCurrency ?? this.defaultCurrency,
-        defaultType: defaultType ?? this.defaultType,
-        themeMode: themeMode ?? this.themeMode,
-        numberStyle: numberStyle ?? this.numberStyle,
-      );
+  }) => AppSettings(
+    balanceHidden: balanceHidden ?? this.balanceHidden,
+    hideOnStart: hideOnStart ?? this.hideOnStart,
+    hideHistoryAmounts: hideHistoryAmounts ?? this.hideHistoryAmounts,
+    defaultCurrency: defaultCurrency ?? this.defaultCurrency,
+    defaultType: defaultType ?? this.defaultType,
+    themeMode: themeMode ?? this.themeMode,
+    numberStyle: numberStyle ?? this.numberStyle,
+  );
 }
 
 class SettingsNotifier extends Notifier<AppSettings> {
@@ -151,40 +150,17 @@ final filterProvider = NotifierProvider<FilterNotifier, TxFilter>(FilterNotifier
 
 // ---------- data ----------
 
-final rowsProvider = StreamProvider.family<List<TxRow>, TxFilter>(
-    (ref, f) => ref.watch(repoProvider).watchRows(f));
+final rowsProvider = StreamProvider.family<List<TxRow>, TxFilter>((ref, f) => ref.watch(repoProvider).watchRows(f));
 
-// ---------- beranda: per bulan ----------
+// ---------- beranda: keseluruhan ----------
 
-/// Bulan yang sedang ditampilkan di beranda (selalu tanggal 1, pukul 00.00 lokal).
-class HomeMonthNotifier extends Notifier<DateTime> {
-  @override
-  DateTime build() => startOfMonth(DateTime.now());
-  void shift(int months) => state = DateTime(state.year, state.month + months);
-  void reset() => state = startOfMonth(DateTime.now());
-}
+/// Semua transaksi (beranda menampilkan total keseluruhan, bukan per bulan).
+final allRowsProvider = StreamProvider<List<TxRow>>((ref) => ref.watch(repoProvider).watchRows(TxFilter.all));
 
-final homeMonthProvider = NotifierProvider<HomeMonthNotifier, DateTime>(HomeMonthNotifier.new);
-
-/// Rentang [bulan, akhir bulan] inklusif untuk bulan tertentu.
-DayRange monthRange(DateTime month) =>
-    DayRange(startOfMonth(month), addDays(DateTime(month.year, month.month + 1), -1));
-
-/// Transaksi satu bulan (untuk rekap beranda).
-final homeMonthRowsProvider = StreamProvider.family<List<TxRow>, DateTime>(
-    (ref, m) => ref.watch(repoProvider).watchRows(TxFilter(customRange: monthRange(m))));
-
-/// Lima transaksi terbaru di bulan yang dipilih.
-final homeRecentRowsProvider = StreamProvider.family<List<TxRow>, DateTime>(
-    (ref, m) => ref.watch(repoProvider).watchRows(TxFilter(customRange: monthRange(m)), limit: 5));
-
-/// Transaksi [count] bulan sampai [endMonth] (termasuk) untuk grafik perbandingan.
-final windowRowsProvider = StreamProvider.family<List<TxRow>, ({DateTime end, int count})>((ref, k) {
-  final start = DateTime(k.end.year, k.end.month - (k.count - 1));
-  return ref
-      .watch(repoProvider)
-      .watchRows(TxFilter(customRange: DayRange(startOfMonth(start), monthRange(k.end).end)));
-});
+/// Lima transaksi terbaru.
+final recentRowsProvider = StreamProvider<List<TxRow>>(
+  (ref) => ref.watch(repoProvider).watchRows(TxFilter.all, limit: 5),
+);
 
 // ---------- piutang & hutang ----------
 
@@ -193,16 +169,15 @@ final personsProvider = StreamProvider<List<Person>>((ref) => ref.watch(debtRepo
 final debtRowsProvider = StreamProvider<List<DebtRow>>((ref) => ref.watch(debtRepoProvider).watchDebtRows());
 
 final debtPaymentsProvider = StreamProvider.family<List<DebtPaymentRow>, int>(
-    (ref, debtId) => ref.watch(debtRepoProvider).watchPayments(debtId));
+  (ref, debtId) => ref.watch(debtRepoProvider).watchPayments(debtId),
+);
 
 final categoriesByUsageProvider = StreamProvider.family<List<Category>, TxType>(
-    (ref, t) => ref.watch(repoProvider).watchCategoriesByUsage(t));
+  (ref, t) => ref.watch(repoProvider).watchCategoriesByUsage(t),
+);
 
-final allCategoriesProvider =
-    StreamProvider<List<Category>>((ref) => ref.watch(repoProvider).watchAllCategories());
+final allCategoriesProvider = StreamProvider<List<Category>>((ref) => ref.watch(repoProvider).watchAllCategories());
 
-final usedCurrenciesProvider =
-    StreamProvider<List<String>>((ref) => ref.watch(repoProvider).watchUsedCurrencies());
+final usedCurrenciesProvider = StreamProvider<List<String>>((ref) => ref.watch(repoProvider).watchUsedCurrencies());
 
-final categoryCountsProvider =
-    StreamProvider<Map<int, int>>((ref) => ref.watch(repoProvider).watchCategoryCounts());
+final categoryCountsProvider = StreamProvider<Map<int, int>>((ref) => ref.watch(repoProvider).watchCategoryCounts());
