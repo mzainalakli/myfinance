@@ -105,6 +105,13 @@ class SettingsPage extends ConsumerWidget {
             const Divider(),
             ListTile(
               minTileHeight: Tk.touch,
+              leading: const Icon(Icons.auto_awesome_outlined),
+              title: const Text('Asisten AI'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => context.push('/settings/ai'),
+            ),
+            ListTile(
+              minTileHeight: Tk.touch,
               leading: const Icon(Icons.category_outlined),
               title: const Text(S.manageCategories),
               trailing: const Icon(Icons.chevron_right),

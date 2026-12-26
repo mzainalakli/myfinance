@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 ke bawah. SharedPreferences (tempat API key terenkripsi) tidak ikut backup;
+     kunci dekripsinya tidak berpindah perangkat. Data keuangan (database) tetap ikut. -->
+<full-backup-content>
+    <exclude domain="sharedpref" path="." />
+</full-backup-content>

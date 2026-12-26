@@ -42,6 +42,11 @@ class HomePage extends ConsumerWidget {
               AppConfig.appName,
               actions: [
                 IconButton(
+                  tooltip: 'Catat dengan bicara',
+                  onPressed: () => context.push('/voice'),
+                  icon: const Icon(Icons.mic_none),
+                ),
+                IconButton(
                   tooltip: S.settings,
                   onPressed: () => context.push('/settings'),
                   icon: const Icon(Icons.settings_outlined),

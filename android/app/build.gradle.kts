@@ -7,8 +7,9 @@ plugins {
 }
 
 // applicationId = identitas internal Android. JANGAN DIUBAH setelah rilis pertama.
+// Versi AI sengaja beda dari versi biasa (app.myfinance) agar keduanya bisa terpasang berdampingan.
 // Nama tampilan ada di res/values/strings.xml (app_name), bukan di sini.
-val appIdentity = "app.myfinance"
+val appIdentity = "app.myfinance.ai"
 
 // Penandatanganan rilis: android/key.properties (dibuat oleh CI; tidak di-commit).
 val keyProps = Properties().apply {

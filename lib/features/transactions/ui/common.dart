@@ -34,7 +34,12 @@ class PageTitle extends StatelessWidget {
     child: Row(
       children: [
         Expanded(
-          child: Text(title, style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700)),
+          // Judul panjang diperkecil, bukan dibungkus ke baris kedua (mendorong isi ke jalur tombol Catat).
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(title, style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700)),
+          ),
         ),
         ...actions,
       ],

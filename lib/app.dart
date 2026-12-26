@@ -9,6 +9,8 @@ import 'core/providers.dart';
 import 'core/strings.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/tokens.dart';
+import 'features/ai/ui/ai_page.dart';
+import 'features/ai/ui/ai_settings_page.dart';
 import 'features/debts/sync.dart';
 import 'features/debts/ui/debts_page.dart';
 import 'features/settings/categories_page.dart';
@@ -43,6 +45,7 @@ GoRouter buildRouter({String initialLocation = '/home'}) => GoRouter(
         ),
       ],
     ),
+    GoRoute(path: '/voice', builder: (_, _) => const AiPage()),
     GoRoute(
       path: '/debts',
       builder: (_, _) => const DebtsPage(),
@@ -59,6 +62,7 @@ GoRouter buildRouter({String initialLocation = '/home'}) => GoRouter(
       routes: [
         GoRoute(path: 'categories', builder: (_, _) => const CategoriesPage()),
         GoRoute(path: 'import', builder: (_, _) => const ImportPage()),
+        GoRoute(path: 'ai', builder: (_, _) => const AiSettingsPage()),
       ],
     ),
   ],

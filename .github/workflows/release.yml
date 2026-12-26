@@ -1,8 +1,8 @@
-name: Build & Release APK
+name: Build & Release APK (versi AI)
 
 on:
   push:
-    branches: [main]
+    branches: [claude/versi-ai]
     paths-ignore: ['**.md', 'docs/**']
   workflow_dispatch:
 
@@ -10,12 +10,12 @@ permissions:
   contents: write
 
 concurrency:
-  group: release
+  group: release-ai
   cancel-in-progress: false
 
 env:
-  APP_FILE: myfinance        # nama file APK; ganti bersama nama tampilan (docs/GANTI_NAMA.md)
-  APP_ID: app.myfinance      # applicationId: JANGAN diubah. Workflow gagal bila APK berbeda.
+  APP_FILE: myfinance-ai     # nama file APK; ganti bersama nama tampilan (docs/GANTI_NAMA.md)
+  APP_ID: app.myfinance.ai   # applicationId: JANGAN diubah. Workflow gagal bila APK berbeda.
 
 jobs:
   build:
@@ -42,7 +42,7 @@ jobs:
           NUM="$GITHUB_RUN_NUMBER"
           echo "name=$NAME" >> "$GITHUB_OUTPUT"
           echo "num=$NUM" >> "$GITHUB_OUTPUT"
-          echo "tag=v$NAME.$NUM" >> "$GITHUB_OUTPUT"
+          echo "tag=ai-v$NAME.$NUM" >> "$GITHUB_OUTPUT"
 
       - name: Pastikan tag belum ada
         env:
@@ -123,16 +123,15 @@ jobs:
             if [ "$pkg" != "$APP_ID" ]; then
               echo "::error::applicationId '$pkg' bukan '$APP_ID'."; exit 1
             fi
-            if "$AAPT2" dump permissions "$apk" | grep -q "android.permission.INTERNET"; then
-              echo "::error::APK meminta izin INTERNET."; exit 1
-            fi
             perms=$("$AAPT2" dump permissions "$apk")
             echo "$perms"
-            # Satu-satunya izin yang disengaja untuk fitur scan faktur: CAMERA (lihat tool/cek_izin.sh).
-            if ! echo "$perms" | grep -q "android.permission.CAMERA"; then
-              echo "::error::APK tidak memuat izin CAMERA (fitur scan faktur)."; exit 1
-            fi
-            echo "OK: tanda tangan rilis, package $pkg, tanpa INTERNET, ada CAMERA"
+            # Versi AI: izin yang disengaja adalah CAMERA, RECORD_AUDIO, dan INTERNET.
+            for p in CAMERA RECORD_AUDIO INTERNET; do
+              if ! echo "$perms" | grep -q "android.permission.$p"; then
+                echo "::error::APK tidak memuat izin $p."; exit 1
+              fi
+            done
+            echo "OK: tanda tangan rilis, package $pkg, ada CAMERA, RECORD_AUDIO, INTERNET"
           done
 
       - name: Ganti nama APK
@@ -152,9 +151,9 @@ jobs:
         run: >
           gh release create "$TAG" dist/*.apk
           --target "$GITHUB_SHA"
-          --title "$TAG"
+          --title "MyFinance AI $TAG"
           --generate-notes
-          --latest
+          --latest=false
 
       - name: Hapus keystore
         if: always()

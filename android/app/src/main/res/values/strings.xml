@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Nama tampilan (tempat 1 dari 3; lihat docs/GANTI_NAMA.md). app_id dibuat dari build.gradle.kts. -->
-    <string name="app_name">MyFinance</string>
+    <string name="app_name">MyFinance AI</string>
     <string name="widget_description">Catat pemasukan/pengeluaran dengan sekali ketuk</string>
     <string name="widget_expense_fmt">Keluar %1$s</string>
     <string name="widget_income_fmt">Masuk %1$s</string>

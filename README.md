@@ -1,5 +1,25 @@
 # MyFinance
 
+> **Ini branch versi AI (`claude/versi-ai`): aplikasi "MyFinance AI".** Berbeda dari versi biasa di `main`,
+> versi ini memakai **internet** dan **mikrofon** untuk fitur *Catat dengan bicara* (Claude atau Gemini).
+> Kalimat "offline" di bawah berlaku untuk versi biasa.
+
+## Catat dengan bicara (versi AI)
+
+1. Pengaturan → **Asisten AI** → pilih Claude atau Gemini, isi API key, tekan **Simpan & tes koneksi**.
+   Key Claude: platform.claude.com. Key Gemini: aistudio.google.com. Pemakaian API bisa dikenai biaya.
+2. Di Beranda tekan ikon mikrofon, lalu bicara (atau ketik), mis. *"pinjamkan Budi 100 ribu, ingatkan tanggal 5"*.
+3. Periksa kartu hasilnya, ubah bila perlu, lalu **Simpan**. Tidak ada yang tersimpan tanpa konfirmasi.
+
+Yang dikirim ke penyedia: teks ucapan, nama kategori, nama orang, tanggal hari ini, dan mata uang bawaan.
+Saldo dan riwayat tidak dikirim. Pengenalan suara memakai layanan bawaan Android, yang bisa memakai internet.
+
+**Pemasangan:** terpisah dari versi biasa (`app.myfinance.ai`), jadi data **tidak otomatis ikut**.
+
+**Rilis:** setiap push ke branch ini membuat rilis `ai-v…`; tidak ditandai *latest*.
+**Membawa perbaikan dari versi biasa:** `git merge origin/main` di branch ini. Jangan gabungkan branch ini ke `main`.
+
+
 Pencatatan keuangan pribadi yang ringan, offline, dan minimalis untuk Android. Tanpa akun, tanpa internet.
 (Nama tampilan sementara; cara menggantinya: `docs/GANTI_NAMA.md`.)
 

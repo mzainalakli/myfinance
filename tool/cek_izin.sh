@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Memeriksa izin pada manifest HASIL MERGE (bukan hanya AndroidManifest.xml proyek) dari APK yang sudah dibangun.
 # Pemakaian: bash tool/cek_izin.sh [path.apk ...]   (tanpa argumen: semua build/app/outputs/flutter-apk/app-*-release.apk)
-# Lulus bila: ada CAMERA, tidak ada INTERNET. Izin lain dicetak untuk ditinjau.
+# Versi AI. Lulus bila ada CAMERA, RECORD_AUDIO, dan INTERNET. Izin lain dicetak untuk ditinjau.
 set -euo pipefail
 AAPT2="$(command -v aapt2 || true)"
 if [ -z "$AAPT2" ] && [ -n "${ANDROID_HOME:-}" ]; then
@@ -16,8 +16,9 @@ fail=0
 for apk in "${apks[@]}"; do
   perms="$("$AAPT2" dump permissions "$apk")"
   echo "== $(basename "$apk")"; echo "$perms"
-  if echo "$perms" | grep -q "android.permission.INTERNET"; then echo "GAGAL: ada INTERNET"; fail=1; fi
-  if ! echo "$perms" | grep -q "android.permission.CAMERA"; then echo "GAGAL: tidak ada CAMERA"; fail=1; fi
+  for p in CAMERA RECORD_AUDIO INTERNET; do
+    if ! echo "$perms" | grep -q "android.permission.$p"; then echo "GAGAL: tidak ada $p"; fail=1; fi
+  done
   "$AAPT2" dump xmltree --file AndroidManifest.xml "$apk" | grep -A2 "uses-feature" | grep -E "camera|required" || true
 done
-[ "$fail" -eq 0 ] && echo "OK: CAMERA ada, INTERNET tidak ada" || exit 1
+[ "$fail" -eq 0 ] && echo "OK: CAMERA, RECORD_AUDIO, INTERNET ada" || exit 1
