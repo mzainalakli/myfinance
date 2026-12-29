@@ -25,7 +25,8 @@ class DeviceSpeechInput implements SpeechInput {
     if (!_ready) {
       _ready = await _speech.initialize(
         onStatus: (s) {
-          if (s == SpeechToText.doneStatus || s == SpeechToText.notListeningStatus) _finish();
+          // Tunggu 'done' (bukan 'notListening'): hasil akhir bisa datang sesudah mikrofon berhenti.
+          if (s == SpeechToText.doneStatus) _finish();
         },
         onError: (_) => _finish(),
       );

@@ -38,6 +38,19 @@ class _NoSpeech implements SpeechInput {
   Future<void> stop() async {}
 }
 
+/// Meniru satu ucapan yang langsung selesai.
+class _Spoken implements SpeechInput {
+  @override
+  Future<bool> start({required void Function(String) onText, required void Function() onDone}) async {
+    onText('makan 25 ribu');
+    onDone();
+    return true;
+  }
+
+  @override
+  Future<void> stop() async {}
+}
+
 class _NoReminders implements ReminderScheduler {
   @override
   Future<bool> requestPermission() async => true;
@@ -329,6 +342,74 @@ void main() {
     await t.runAsync(() async {
       final txs = await db.select(db.transactions).get();
       expect(txs.single.amountMinor, 25000);
+    });
+    await t.pumpWidget(const SizedBox());
+    await settle();
+  });
+
+  testWidgets('halaman: selesai bicara langsung diproses, nominal bisa dihitung', (t) async {
+    SharedPreferences.setMockInitialValues({'ai_provider': 'claude'});
+    final prefs = await SharedPreferences.getInstance();
+    final db = AppDatabase(NativeDatabase.memory());
+    late String category;
+    await t.runAsync(() async {
+      category = (await db.select(db.categories).get()).firstWhere((c) => c.type == TxType.expense).name;
+    });
+    final client = AiClient(
+      MockClient(
+        (_) async => http.Response(
+          jsonEncode({
+            'stop_reason': 'end_turn',
+            'content': [
+              {
+                'type': 'text',
+                'text': _answer([_item('expense', '25000', category: category)]),
+              },
+            ],
+          }),
+          200,
+        ),
+      ),
+    );
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(411, 891);
+    addTearDown(t.view.reset);
+
+    Future<void> settle() async {
+      for (var i = 0; i < 5; i++) {
+        await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+        await t.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    await t.pumpWidget(
+      ProviderScope(
+        overrides: [
+          sharedPrefsProvider.overrideWithValue(prefs),
+          dbProvider.overrideWithValue(db),
+          aiClientProvider.overrideWithValue(client),
+          keyStoreProvider.overrideWithValue(_Keys()),
+          speechProvider.overrideWithValue(_Spoken()),
+          reminderSchedulerProvider.overrideWithValue(_NoReminders()),
+        ],
+        child: const MaterialApp(home: AiPage()),
+      ),
+    );
+    await settle();
+    await t.tap(find.byTooltip('Bicara'));
+    await settle();
+    await t.enterText(find.widgetWithText(TextField, 'Nominal'), '25.000+5.000');
+    await settle();
+
+    expect(find.text('Simpan'), findsOneWidget);
+    await t.runAsync(() async => expect(await db.select(db.transactions).get(), isEmpty));
+
+    await t.ensureVisible(find.text('Simpan'));
+    await t.tap(find.text('Simpan'));
+    await settle();
+    await t.runAsync(() async {
+      final txs = await db.select(db.transactions).get();
+      expect(txs.single.amountMinor, 30000);
     });
     await t.pumpWidget(const SizedBox());
     await settle();

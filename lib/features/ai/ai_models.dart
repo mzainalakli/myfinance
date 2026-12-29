@@ -148,6 +148,7 @@ Jenis (kind):
 Aturan:
 - Satu item untuk setiap transaksi yang disebut.
 - amount: angka polos tanpa pemisah ribuan, titik untuk desimal ("25 ribu" = "25000", "1,5 juta" = "1500000"). Kosongkan bila tidak disebut; jangan menebak.
+  Bila disebut jumlah dan harga satuan ("3 kopi masing-masing 15 ribu"), isi hasil hitungannya ("45000") dan tulis rinciannya di note.
 - currency: kode ISO 4217.
 - category: hanya untuk expense/income, persis salah satu dari daftar di bawah; kosongkan bila tidak ada yang cocok.
 - person: hanya untuk lend/borrow/repay/collect. Pakai ejaan dari daftar orang bila orangnya sama.

@@ -5,7 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/db/database.dart';
-import '../../../core/money/amount_input.dart';
+import '../../../core/money/calc.dart';
 import '../../../core/money/currencies.dart';
 import '../../../core/money/money.dart';
 import '../../../core/providers.dart';
@@ -78,7 +78,7 @@ class QuickAddSheet extends ConsumerStatefulWidget {
 class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
   late TxType type;
   int? categoryId;
-  late AmountInput input;
+  late AmountExpression input;
   late String currencyCode;
   late DateTime date;
   final note = TextEditingController();
@@ -126,13 +126,13 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
       type = e.tx.type;
       categoryId = e.tx.categoryId;
       currencyCode = e.tx.currencyCode;
-      input = AmountInput.fromMinor(e.tx.amountMinor, currencyByCode(currencyCode).decimals);
+      input = AmountExpression.fromMinor(e.tx.amountMinor, currencyByCode(currencyCode).decimals);
       date = fromEpochMs(e.tx.occurredAt);
       note.text = e.tx.note;
     } else {
       type = widget.initialType ?? s.defaultType;
       currencyCode = s.defaultCurrency;
-      input = AmountInput.empty(currencyByCode(currencyCode).decimals);
+      input = AmountExpression.empty(currencyByCode(currencyCode).decimals);
       date = DateTime.now();
     }
     noteFocus.addListener(() => setState(() {}));
@@ -416,7 +416,7 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
       invoice = d;
       type = TxType.expense;
       currencyCode = twd.code;
-      input = AmountInput.fromMinor(minor, twd.decimals);
+      input = AmountExpression.fromMinor(minor, twd.decimals);
       date = d.tanggal;
       categoryId = cat?.id;
       awaitingCategory = cat == null;
@@ -593,16 +593,28 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
       child: Row(
         children: [
           Expanded(
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(
-                input.display(style),
-                style: tt.displaySmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  color: input.isEmpty ? cs.outline : accent,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    input.display(style),
+                    style: tt.displaySmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: input.isEmpty ? cs.outline : accent,
+                    ),
+                  ),
                 ),
-              ),
+                // Hasil hitungan: inilah nominal yang disimpan.
+                if (input.hasOperator)
+                  Text(
+                    input.result == null ? 'Tidak bisa dihitung' : '= ${input.toMoney(cur).format(style: style)}',
+                    style: tt.titleMedium?.copyWith(color: input.result == null ? cs.error : cs.onSurfaceVariant),
+                  ),
+              ],
             ),
           ),
           const SizedBox(width: Tk.s8),
@@ -662,8 +674,9 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: Tk.s12),
                 child: Numpad(
-                  showComma: cur.decimals > 0,
+                  showComma: input.canComma,
                   onDigits: (d) => setState(() => input = input.digits(d)),
+                  onOperator: (op) => setState(() => input = input.operator(op)),
                   onComma: () => setState(() => input = input.comma()),
                   onDelete: () => setState(() => input = input.backspace()),
                   onClear: () => setState(() => input = input.clear()),

@@ -8,7 +8,7 @@
 
 1. Pengaturan → **Asisten AI** → pilih Claude atau Gemini, isi API key, tekan **Simpan & tes koneksi**.
    Key Claude: platform.claude.com. Key Gemini: aistudio.google.com. Pemakaian API bisa dikenai biaya.
-2. Di Beranda tekan ikon mikrofon, lalu bicara (atau ketik), mis. *"pinjamkan Budi 100 ribu, ingatkan tanggal 5"*.
+2. Di Beranda tekan ikon mikrofon, lalu bicara (langsung diproses saat selesai) atau ketik lalu **Proses**, mis. *"pinjamkan Budi 100 ribu, ingatkan tanggal 5"*.
 3. Periksa kartu hasilnya, ubah bila perlu, lalu **Simpan**. Tidak ada yang tersimpan tanpa konfirmasi.
 
 Yang dikirim ke penyedia: teks ucapan, nama kategori, nama orang, tanggal hari ini, dan mata uang bawaan.
@@ -38,6 +38,7 @@ Catatan: bila sebelumnya memasang APK debug/uji, aplikasi itu harus di-uninstall
 
 - **Catat**: tombol **Catat** (kanan bawah), atau widget layar utama (**+ Keluar / + Masuk**),
   atau tekan lama ikon aplikasi. Pilih kategori, ketik nominal di numpad, **Simpan**.
+  Nominal bisa dihitung langsung dengan **+ − × ÷** (× ÷ lebih dulu), mis. `25.000 × 3 + 5.000`; hasilnya tampil di bawah dan itu yang disimpan.
 - **Scan faktur Taiwan (電子發票)**: di sheet Catat (jenis Keluar) ketuk ikon **pemindai QR** di samping chip mata uang →
   arahkan kamera ke **QR kiri** struk (QR kanan hanya lanjutan daftar barang) → nominal (TWD), tanggal, dan kategori/catatan
   terisi → pilih kategori bila toko belum dikenal → **Simpan**. Toko dikenali dari NPWP penjual (8 digit) yang diingat

@@ -3,10 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/db/database.dart';
+import '../../../core/money/calc.dart';
 import '../../../core/money/currencies.dart';
 import '../../../core/providers.dart';
 import '../../../core/theme/tokens.dart';
 import '../../debts/sync.dart';
+import '../../debts/ui/calc_bar.dart';
 import '../../transactions/ui/common.dart';
 import '../../../core/util/format.dart';
 import '../ai_models.dart';
@@ -46,6 +48,8 @@ class _AiPageState extends ConsumerState<AiPage> {
     setState(() {
       _listening = true;
       _error = null;
+      _drafts = [];
+      _text.clear();
     });
     var ok = false;
     try {
@@ -54,7 +58,10 @@ class _AiPageState extends ConsumerState<AiPage> {
           if (mounted) _text.text = t;
         },
         onDone: () {
-          if (mounted) setState(() => _listening = false);
+          if (!mounted) return;
+          setState(() => _listening = false);
+          // Selesai bicara langsung diproses; hasilnya tetap harus dikonfirmasi sebelum disimpan.
+          if (_text.text.trim().isNotEmpty) _process();
         },
       );
     } catch (_) {
@@ -303,19 +310,7 @@ class _DraftCard extends ConsumerWidget {
                 IconButton(tooltip: 'Buang', onPressed: onRemove, icon: const Icon(Icons.close)),
               ],
             ),
-            TextFormField(
-              initialValue: d.amount,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: InputDecoration(
-                labelText: 'Nominal',
-                prefixText: '${currencyByCode(d.currency).symbol} ',
-                helperText: d.money?.format(style: ref.watch(numberStyleProvider)),
-              ),
-              onChanged: (v) {
-                d.amount = v.trim();
-                onChanged();
-              },
-            ),
+            _AmountField(draft: d, onChanged: onChanged),
             gap,
             if (d.kind.isCash)
               DropdownButtonFormField<String>(
@@ -379,6 +374,61 @@ class _DraftCard extends ConsumerWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Nominal ditulis sesuai gaya angka pengguna dan boleh berupa hitungan; draf menyimpan bentuk polosnya.
+class _AmountField extends ConsumerStatefulWidget {
+  final AiDraft draft;
+  final VoidCallback onChanged;
+  const _AmountField({required this.draft, required this.onChanged});
+  @override
+  ConsumerState<_AmountField> createState() => _AmountFieldState();
+}
+
+class _AmountFieldState extends ConsumerState<_AmountField> {
+  late final _controller = TextEditingController(
+    text:
+        widget.draft.money?.formatNumber(style: ref.read(numberStyleProvider), trimZeroDecimals: true) ??
+        widget.draft.amount,
+  );
+  late String _last = _controller.text;
+
+  @override
+  void initState() {
+    super.initState();
+    // Listener (bukan onChanged) agar sisipan dari tombol operator ikut terbaca.
+    _controller.addListener(() {
+      if (_controller.text == _last) return;
+      _last = _controller.text;
+      final d = widget.draft;
+      final m = parseAmountExpression(_last, currencyByCode(d.currency), style: ref.read(numberStyleProvider));
+      d.amount = m?.toPlainString() ?? '';
+      widget.onChanged();
+    });
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cur = currencyByCode(widget.draft.currency);
+    final style = ref.watch(numberStyleProvider);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        TextField(
+          controller: _controller,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: InputDecoration(labelText: 'Nominal', prefixText: '${cur.symbol} '),
+        ),
+        CalcBar(controller: _controller, currency: cur, style: style),
+      ],
     );
   }
 }

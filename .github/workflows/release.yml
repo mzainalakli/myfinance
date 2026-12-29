@@ -14,7 +14,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  APP_FILE: myfinance-ai     # nama file APK; ganti bersama nama tampilan (docs/GANTI_NAMA.md)
+  APP_FILE: myfinance        # nama file APK; ganti bersama nama tampilan (docs/GANTI_NAMA.md)
   APP_ID: app.myfinance.ai   # applicationId: JANGAN diubah. Workflow gagal bila APK berbeda.
 
 jobs:

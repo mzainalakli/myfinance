@@ -91,7 +91,7 @@ void main() {
   void expectNumpadUsable(WidgetTester t, String where) {
     expect(find.byType(Numpad), findsOneWidget, reason: '$where: sheet pencatatan tidak terbuka');
     final keys = find.descendant(of: find.byType(Numpad), matching: find.byType(InkWell));
-    expect(keys.hitTestable(), findsNWidgets(12), reason: '$where: ada tombol numpad yang tertutup');
+    expect(keys.hitTestable(), findsNWidgets(16), reason: '$where: ada tombol numpad yang tertutup');
     expect(find.byIcon(Icons.backspace_outlined).hitTestable(), findsOneWidget,
         reason: '$where: tombol hapus tertutup');
   }
