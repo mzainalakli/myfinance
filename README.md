@@ -18,6 +18,7 @@ Catatan: bila sebelumnya memasang APK debug/uji, aplikasi itu harus di-uninstall
 
 - **Catat**: tombol **Catat** (kanan bawah), atau widget layar utama (**+ Keluar / + Masuk**),
   atau tekan lama ikon aplikasi. Pilih kategori, ketik nominal di numpad, **Simpan**.
+  Nominal bisa dihitung langsung dengan **+ − × ÷** (× ÷ lebih dulu), mis. `25.000 × 3 + 5.000`; hasilnya tampil di bawah dan itu yang disimpan.
 - **Scan faktur Taiwan (電子發票)**: di sheet Catat (jenis Keluar) ketuk ikon **pemindai QR** di samping chip mata uang →
   arahkan kamera ke **QR kiri** struk (QR kanan hanya lanjutan daftar barang) → nominal (TWD), tanggal, dan kategori/catatan
   terisi → pilih kategori bila toko belum dikenal → **Simpan**. Toko dikenali dari NPWP penjual (8 digit) yang diingat

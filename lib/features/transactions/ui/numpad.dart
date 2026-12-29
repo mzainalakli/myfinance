@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../core/money/calc.dart';
 import '../../../core/theme/tokens.dart';
 
-/// Numpad kustom: 1-9, 000, 0, hapus. Tidak memunculkan keyboard sistem.
+/// Numpad kustom: 1-9, 000, 0, hapus, dan kolom operator ÷ × − +. Tidak memunculkan keyboard sistem.
 class Numpad extends StatelessWidget {
   final void Function(String digits) onDigits;
+  final void Function(CalcOp op) onOperator;
   final VoidCallback onComma;
 
   /// Tombol koma hanya untuk mata uang yang punya desimal; selain itu diganti `000`.
@@ -16,6 +18,7 @@ class Numpad extends StatelessWidget {
   const Numpad({
     super.key,
     required this.onDigits,
+    required this.onOperator,
     required this.onComma,
     required this.showComma,
     required this.onDelete,
@@ -52,15 +55,25 @@ class Numpad extends StatelessWidget {
       );
     }
 
-    Widget row(List<String> d) => Row(children: [for (final x in d) key(x, onTap: () => onDigits(x))]);
+    Widget opKey(CalcOp op) => key(
+      op.symbol,
+      child: Text(
+        op.symbol,
+        style: Theme.of(context).textTheme.titleLarge?.copyWith(color: Theme.of(context).colorScheme.primary),
+      ),
+      onTap: () => onOperator(op),
+    );
+    Widget row(List<String> d, CalcOp op) =>
+        Row(children: [for (final x in d) key(x, onTap: () => onDigits(x)), opKey(op)]);
     return Column(mainAxisSize: MainAxisSize.min, children: [
-      row(['1', '2', '3']),
-      row(['4', '5', '6']),
-      row(['7', '8', '9']),
+      row(['1', '2', '3'], CalcOp.divide),
+      row(['4', '5', '6'], CalcOp.multiply),
+      row(['7', '8', '9'], CalcOp.subtract),
       Row(children: [
         if (showComma) key(',', onTap: onComma) else key('000', onTap: () => onDigits('000')),
         key('0', onTap: () => onDigits('0')),
         key('', child: const Icon(Icons.backspace_outlined), onTap: onDelete, onLong: onClear),
+        opKey(CalcOp.add),
       ]),
     ]);
   }

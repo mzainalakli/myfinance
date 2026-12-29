@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/db/database.dart';
+import '../../../core/money/calc.dart';
 import '../../../core/money/currencies.dart';
 import '../../../core/money/money.dart';
 import '../../../core/providers.dart';
@@ -12,6 +13,7 @@ import '../../transactions/ui/common.dart';
 import '../../transactions/ui/pickers.dart';
 import '../data/debt_models.dart';
 import '../data/debt_repository.dart';
+import 'calc_bar.dart';
 import '../sync.dart';
 
 String directionLabel(DebtDirection d) => d == DebtDirection.lent ? 'Piutang' : 'Hutang';
@@ -90,7 +92,7 @@ class _DebtFormState extends ConsumerState<_DebtForm> {
   Future<void> _save() async {
     final cur = currencyByCode(_currency);
     final style = ref.read(numberStyleProvider);
-    final money = Money.parse(_amount.text, cur, style: style);
+    final money = parseAmountExpression(_amount.text, cur, style: style);
     if (_personId == null) {
       setState(() => _error = 'Pilih orang terlebih dahulu');
       return;
@@ -191,6 +193,7 @@ class _DebtFormState extends ConsumerState<_DebtForm> {
                 ),
               ],
             ),
+            CalcBar(controller: _amount, currency: cur, style: ref.watch(numberStyleProvider)),
             const SizedBox(height: Tk.s12),
             TextField(
               controller: _note,
@@ -326,6 +329,7 @@ class _PaymentFormState extends ConsumerState<_PaymentForm> {
               keyboardType: TextInputType.numberWithOptions(decimal: cur.decimals > 0),
               decoration: InputDecoration(labelText: 'Nominal (${cur.code})'),
             ),
+            CalcBar(controller: _amount, currency: cur, style: style),
             const SizedBox(height: Tk.s8),
             Align(
               alignment: Alignment.centerLeft,
@@ -367,7 +371,7 @@ class _PaymentFormState extends ConsumerState<_PaymentForm> {
               onPressed: _saving
                   ? null
                   : () {
-                      final m = Money.parse(_amount.text, cur, style: style);
+                      final m = parseAmountExpression(_amount.text, cur, style: style);
                       if (m == null || m.minor <= 0) {
                         setState(() => _error = 'Masukkan nominal yang benar');
                         return;
