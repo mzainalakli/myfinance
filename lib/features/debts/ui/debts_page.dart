@@ -13,6 +13,7 @@ import '../data/debt_models.dart';
 import '../data/debt_repository.dart';
 import '../sync.dart';
 import 'debt_sheets.dart';
+import 'settle_all.dart';
 
 /// Daftar orang yang punya piutang/hutang. Ketuk satu orang untuk melihat catatannya.
 class DebtsPage extends ConsumerWidget {
@@ -79,6 +80,7 @@ class DebtsPage extends ConsumerWidget {
                   ),
                 ),
               ),
+              SettleAllButtons(rows: rows),
               if (ps.isEmpty)
                 const Padding(
                   padding: EdgeInsets.only(top: Tk.s24),
@@ -291,6 +293,7 @@ class PersonPage extends ConsumerWidget {
                 ),
               ),
             ),
+            SettleAllButtons(rows: rows, personId: p.id),
             if (rows.isEmpty)
               const Padding(
                 padding: EdgeInsets.only(top: Tk.s16),

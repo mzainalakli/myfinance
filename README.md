@@ -51,6 +51,8 @@ Catatan: bila sebelumnya memasang APK debug/uji, aplikasi itu harus di-uninstall
 - **Beranda**: menampilkan keuangan **keseluruhan** (sepanjang waktu), bukan per bulan. Kartu *Keuangan saya* berisi
   saldo kas, piutang, hutang, dan posisi bersih (saldo + piutang − hutang) per mata uang. Di bawahnya ada grafik
   **pemasukan vs pengeluaran** 12 bulan terakhir yang punya data.
+- **Lunasi sekaligus**: di *Piutang & hutang* (semua orang) atau di halaman satu orang, tekan **Lunasi semua hutang** /
+  **Terima semua piutang**. Ada konfirmasi berisi total; kas ikut tercatat.
 - **Catat utang & piutang**: di tombol *Catat*, pilih **Beri pinjaman** / **Bayar utang** (Keluar) atau **Pinjam (utang)** /
   **Terima pengembalian** (Masuk), lalu pilih orang (atau tambah orang baru). Kas ikut otomatis: pinjam menambah kas dan
   membuat hutang; beri pinjaman mengurangi kas dan membuat piutang; pengembalian mengubah kas sesuai arahnya.
