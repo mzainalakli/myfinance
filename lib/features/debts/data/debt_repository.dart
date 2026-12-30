@@ -251,5 +251,20 @@ class DebtRepository {
     return pid;
   });
 
+  /// Lunasi sekaligus semua sisa pada satu arah (semua orang, atau satu orang). Tiap catatan mendapat
+  /// pengembalian sendiri sehingga kas ikut tercatat dan bisa dibatalkan satu per satu. Semua atau tidak
+  /// sama sekali. Mengembalikan jumlah catatan yang dilunasi.
+  Future<int> settleAll({required DebtDirection direction, int? personId, DateTime? paidAt, DateTime? now}) =>
+      db.transaction(() async {
+        final open = [
+          for (final r in await allDebtRows())
+            if (r.debt.direction == direction && !r.settled && (personId == null || r.person.id == personId)) r,
+        ];
+        for (final r in open) {
+          await addPayment(debtId: r.debt.id, money: r.outstanding, paidAt: paidAt, now: now);
+        }
+        return open.length;
+      });
+
   Future<void> deletePayment(int id) => (db.delete(db.debtPayments)..where((p) => p.id.equals(id))).go();
 }
